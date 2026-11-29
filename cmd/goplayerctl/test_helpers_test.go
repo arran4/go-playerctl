@@ -4,7 +4,6 @@ import (
 	"io"
 
 	"github.com/arran4/go-playerctl/internal/cli"
-	"github.com/arran4/go-playerctl/pkg/playerctl"
 )
 
 type cliOptions = cli.CLIOptions
@@ -38,8 +37,4 @@ func run(args []string, stdout, stderr io.Writer, ops ...any) int {
 	}
 	generatedRenderError(stderr, err)
 	return generatedExitCode(err)
-}
-
-func testNewPlayerManager(source playerctl.Source) (*playerctl.PlayerManager, error) {
-	return cli.NewPlayerManager(source)
 }

@@ -95,28 +95,30 @@ func TestPlayerctlMissingCommandIntegration(t *testing.T) {
 }
 
 func TestPlayerctlBaselineErrorsAndSignedOperandsIntegration(t *testing.T) {
+	noBusEnv := []string{"DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/dbus"}
 	cases := []struct {
 		name       string
+		extraEnv   []string
 		args       []string
 		wantCode   int
 		wantStdout string
 		wantStderr string
 	}{
-		{"template-help", []string{"--template-help"}, 0, "Available Variables:", ""},
+		{"template-help", nil, []string{"--template-help"}, 0, "Available Variables:", ""},
 		// Upstream go-subcommand #479: ErrUsage exits 1.
-		{"unknown-cmd", []string{"nope"}, 1, "", "unknown command: nope"},
-		{"unknown-flag", []string{"--bogus"}, 1, "", "unknown flag"},
-		{"bad-interval", []string{"--follow-interval", "notaduration", "status"}, 1, "", "invalid value"},
-		{"format-missing-arg", []string{"--player", "vlc", "format"}, 2, "", "format command requires a template string"},
+		{"unknown-cmd", nil, []string{"nope"}, 1, "", "unknown command: nope"},
+		{"unknown-flag", nil, []string{"--bogus"}, 1, "", "unknown flag"},
+		{"bad-interval", nil, []string{"--follow-interval", "notaduration", "status"}, 1, "", "invalid value"},
+		{"format-missing-arg", nil, []string{"--player", "vlc", "format"}, 2, "", "format command requires a template string"},
 		// Additive improvement (#83): unescaped negative operands pass validation and reach D-Bus player connection.
-		{"raw-negative-volume", []string{"--player", "vlc", "volume", "-0.1"}, 1, "", "failed to connect player"},
-		{"raw-negative-position", []string{"--player", "vlc", "position", "-10"}, 1, "", "failed to connect player"},
-		{"volume-unknown-flag", []string{"volume", "--bogus"}, 2, "", "unknown flag"},
+		{"raw-negative-volume", noBusEnv, []string{"--player", "vlc", "volume", "-0.1"}, 1, "", "failed to connect player"},
+		{"raw-negative-position", noBusEnv, []string{"--player", "vlc", "position", "-10"}, 1, "", "failed to connect player"},
+		{"volume-unknown-flag", nil, []string{"volume", "--bogus"}, 2, "", "unknown flag"},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			stdout, stderr, code := runCLI(t, nil, tc.args...)
+			stdout, stderr, code := runCLI(t, tc.extraEnv, tc.args...)
 			if code != tc.wantCode {
 				t.Fatalf("code=%d want=%d stdout=%q stderr=%q", code, tc.wantCode, stdout, stderr)
 			}
