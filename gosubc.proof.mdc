@@ -1,0 +1,8 @@
+format-version: 1
+cli-parser: gnu
+recursive: false
+emit-go-generate: false
+timestamp: false
+project-provenance: false
+paths:
+- internal/cliproof
