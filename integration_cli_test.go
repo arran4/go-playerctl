@@ -60,7 +60,6 @@ func TestPlayerctlVersionCommandIntegration(t *testing.T) {
 	for _, args := range [][]string{
 		{"--version"},
 		{"-v"},
-		{"version"},
 		{"daemon", "--version"},
 	} {
 		stdout, stderr, code := runCLI(t, nil, args...)
@@ -68,22 +67,23 @@ func TestPlayerctlVersionCommandIntegration(t *testing.T) {
 			t.Fatalf("%v failed: code=%d stdout=%q stderr=%q", args, code, stdout, stderr)
 		}
 	}
+	// Upstream go-subcommand #479: built-in `version` subcommand prints "Version: ...".
+	stdout, stderr, code := runCLI(t, nil, "version")
+	if code != 0 || !strings.Contains(stdout, "Version:") || stderr != "" {
+		t.Fatalf("version failed: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
 }
 
 func TestCLIHelp(t *testing.T) {
-	for _, args := range [][]string{{"-h"}, {"--help"}} {
+	// Upstream go-subcommand #479: -h/--help and `help` exit 0 and write usage to stderr.
+	for _, args := range [][]string{{"-h"}, {"--help"}, {"help"}} {
 		stdout, stderr, code := runCLI(t, nil, args...)
-		if code != 2 {
-			t.Fatalf("expected exit 2 on %v, got %d (stdout=%q stderr=%q)", args, code, stdout, stderr)
+		if code != 0 {
+			t.Fatalf("expected exit 0 on %v, got %d (stdout=%q stderr=%q)", args, code, stdout, stderr)
 		}
 		if stdout != "" || !strings.Contains(stderr, "Usage:") || !strings.Contains(stderr, "--tui-scheme") {
 			t.Fatalf("unexpected %v output: stdout=%q stderr=%q", args, stdout, stderr)
 		}
-	}
-
-	stdout, stderr, code := runCLI(t, nil, "help")
-	if code != 0 || !strings.Contains(stdout, "Usage:") || stderr != "" {
-		t.Fatalf("help failed: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }
 
@@ -103,13 +103,15 @@ func TestPlayerctlBaselineErrorsAndSignedOperandsIntegration(t *testing.T) {
 		wantStderr string
 	}{
 		{"template-help", []string{"--template-help"}, 0, "Available Variables:", ""},
-		{"unknown-cmd", []string{"nope"}, 2, "", "unknown command: nope"},
-		{"unknown-flag", []string{"--bogus"}, 2, "", "flag provided but not defined: -bogus"},
-		{"bad-interval", []string{"--follow-interval", "notaduration", "status"}, 2, "", "invalid value"},
+		// Upstream go-subcommand #479: ErrUsage exits 1.
+		{"unknown-cmd", []string{"nope"}, 1, "", "unknown command: nope"},
+		{"unknown-flag", []string{"--bogus"}, 1, "", "unknown flag"},
+		{"bad-interval", []string{"--follow-interval", "notaduration", "status"}, 1, "", "invalid value"},
 		{"format-missing-arg", []string{"--player", "vlc", "format"}, 2, "", "format command requires a template string"},
-		{"raw-negative-volume-baseline", []string{"--player", "vlc", "volume", "-0.1"}, 2, "", "flag provided but not defined: -0.1"},
-		{"raw-negative-position-baseline", []string{"--player", "vlc", "position", "-10"}, 2, "", "flag provided but not defined: -10"},
-		{"daemon-bare-once-baseline", []string{"daemon", "--once"}, 2, "", "flag provided but not defined: -once"},
+		// Additive improvement (#83): unescaped negative operands pass validation and reach D-Bus player connection.
+		{"raw-negative-volume", []string{"--player", "vlc", "volume", "-0.1"}, 1, "", "failed to connect player"},
+		{"raw-negative-position", []string{"--player", "vlc", "position", "-10"}, 1, "", "failed to connect player"},
+		{"volume-unknown-flag", []string{"volume", "--bogus"}, 2, "", "unknown flag"},
 	}
 
 	for _, tc := range cases {

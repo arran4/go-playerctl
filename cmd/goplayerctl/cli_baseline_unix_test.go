@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/arran4/go-playerctl/internal/cli"
 )
 
 func buildTestBinary(t *testing.T) string {
@@ -42,7 +44,7 @@ func TestBaselineInternalClipboardOwnerSubprocess(t *testing.T) {
 		_ = statusWriter.Close()
 	}()
 
-	cmd := exec.Command(bin, internalClipboardOwnerArg)
+	cmd := exec.Command(bin, cli.InternalClipboardOwnerArg)
 	cmd.Stdin = payloadReader
 	cmd.ExtraFiles = []*os.File{statusWriter}
 	var stderr bytes.Buffer
