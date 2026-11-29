@@ -586,7 +586,7 @@ func TestBaselineDaemonDBusLifecycle(t *testing.T) {
 	}
 	if !found {
 		cancel()
-		<-done
+		_ = <-done
 		t.Fatalf("daemon did not register %s on D-Bus", serviceName)
 	}
 
