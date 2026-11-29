@@ -44,6 +44,7 @@ _goplayerctl_completions() {
 		--indent=
 		--json
 		--tui-scheme=
+		--template-help
 		-l --list-all
 		-v --version"
 

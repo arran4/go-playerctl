@@ -38,32 +38,45 @@ goplayerctl [flags] <command>
 - `-F, --follow` poll and print changes for query commands
 - `--copy` copy the final rendered output while still printing it to stdout
 - `--follow-interval` polling period for `--follow`
-- `--tui-scheme` TUI control scheme (arrow, vim, winamp, emacs)
-- `--version` print CLI version string
+- `--indent` indent string for JSON output (for example `'  '` or `'\t'`)
+- `--json` output in JSON format (for example for `dump`)
+- `--tui-scheme` TUI control scheme (`arrow`, `vim`, `winamp`, `emacs`)
+- `--template-help` print detailed help for format templates and exit
+- `-v, --version` print CLI version string
+- `-h, --help` show command usage
 
 ### Supported commands
 
 - `play`
 - `pause`
 - `play-pause` / `playpause`
+- `stop`
 - `next`
 - `previous`
 - `status`
-- `metadata`
+- `metadata [key]`
 - `format [string]`
 - `album`
 - `artist`
 - `title`
 - `track`
 - `url`
+- `playing`
 - `loop [None|Track|Playlist]`
 - `shuffle [On|Off|Toggle]`
-- `volume [level]`
-- `position [offset]`
+- `volume [level]` (supports absolute values `0.0`–`1.0` and relative `+`/`-` offsets)
+- `position [offset]` (supports absolute seconds and relative `+`/`-` offsets)
 - `rate [level]`
 - `open <uri>`
 - `playlist`
 - `tracklist`
+- `dump`
+- `dump-json`
+- `tui`
+- `daemon`
+- `mock`
+- `version`
+- `help`
 
 ### Examples
 
@@ -248,4 +261,12 @@ goplayerctl --format '{{ if has_tracklist .trackCount }}Tracks:\n{{ range .track
 ```bash
 go test ./...
 go test -race ./...
+```
+
+CLI parsing and dispatch under `cmd/goplayerctl` are generated from `internal/cli` using `gosubc` v0.0.35 (`gosubc.mdc`), keeping the application module on Go 1.24 with no runtime dependency on `go-subcommand`:
+
+```bash
+gosubc generate --config gosubc.mdc
+# or:
+go generate ./internal/cli
 ```

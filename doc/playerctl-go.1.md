@@ -16,21 +16,34 @@ The Go port of `playerctl` controls media players implementing the MPRIS D-Bus i
 
 - `play`
 - `pause`
-- `play-pause`
-- `playpause`
+- `play-pause` / `playpause`
+- `stop`
 - `next`
 - `previous`
 - `status`
-- `metadata`
+- `metadata [key]`
+- `format [string]`
+- `album`
+- `artist`
+- `title`
+- `track`
+- `playing`
+- `playlist`
+- `tracklist`
+- `dump`
+- `dump-json`
 - `tui`
 - `daemon`
+- `mock`
 - `url`
 - `loop [None|Track|Playlist]`
 - `shuffle [On|Off|Toggle]`
 - `volume [level]`
 - `position [offset]`
+- `rate [level]`
 - `open <uri>`
 - `version`
+- `help`
 
 # OPTIONS
 
@@ -43,8 +56,11 @@ The Go port of `playerctl` controls media players implementing the MPRIS D-Bus i
 - `-F, --follow`: keep polling and print value changes.
 - `--copy`: copy the command's rendered stdout to the system clipboard.
 - `--follow-interval`: polling interval (default: 1s).
+- `--indent`: indent string for JSON output.
+- `--json`: output in JSON format.
 - `--tui-scheme`: TUI control scheme (arrow, vim, winamp, emacs).
 - `-v, --version`: print version string.
+- `-h, --help`: show command usage.
 
 # EXAMPLES
 
