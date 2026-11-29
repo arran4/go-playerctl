@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/arran4/go-playerctl/internal/cli"
 	"github.com/arran4/go-playerctl/pkg/playerctl"
 	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/prop"
@@ -19,7 +20,7 @@ func TestBaselineCommandsWithMockDBus(t *testing.T) {
 	_, mock := setupTestDBus(t)
 
 	// Add xesam:url and xesam:trackNumber to mock metadata so url & track commands succeed.
-	mock.props.SetMust("org.mpris.MediaPlayer2.Player", "Metadata", map[string]dbus.Variant{
+	mock.Props.SetMust("org.mpris.MediaPlayer2.Player", "Metadata", map[string]dbus.Variant{
 		"mpris:trackid":     dbus.MakeVariant(dbus.ObjectPath("/org/mpris/MediaPlayer2/TrackList/Track1")),
 		"mpris:length":      dbus.MakeVariant(int64(180_000_000)),
 		"xesam:title":       dbus.MakeVariant("Mock Title"),
@@ -28,7 +29,7 @@ func TestBaselineCommandsWithMockDBus(t *testing.T) {
 		"xesam:trackNumber": dbus.MakeVariant(int32(7)),
 		"xesam:url":         dbus.MakeVariant("https://example.test/track/7"),
 	})
-	mock.props.SetMust("org.mpris.MediaPlayer2.Player", "Position", int64(30_000_000))
+	mock.Props.SetMust("org.mpris.MediaPlayer2.Player", "Position", int64(30_000_000))
 
 	t.Run("PlaybackControls", func(t *testing.T) {
 		for _, tc := range []struct {
@@ -174,20 +175,23 @@ func TestBaselineCommandsWithMockDBus(t *testing.T) {
 			t.Fatalf("volume after +0.2: code=%d stdout=%q", code, stdout.String())
 		}
 
-		// Baseline handwritten flag.FlagSet rejects unescaped negative operand "-0.1" with exit 2.
+		// Additive improvement (#83): unescaped negative operand "-0.1" is now accepted via plus-minus (unmatched).
 		stdout.Reset()
 		stderr.Reset()
-		if code := run([]string{"--player", "mock", "volume", "-0.1"}, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), "flag provided but not defined: -0.1") {
-			t.Fatalf("baseline raw negative volume: code=%d stderr=%q", code, stderr.String())
+		if code := run([]string{"--player", "mock", "volume", "-0.1"}, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+			t.Fatalf("migrated raw negative volume: code=%d stderr=%q", code, stderr.String())
+		}
+		if code := run([]string{"--player", "mock", "volume"}, &stdout, &stderr); code != 0 || stdout.String() != "0.600000\n" {
+			t.Fatalf("volume after -0.1: code=%d stdout=%q", code, stdout.String())
 		}
 
-		// Double-dash escaped negative operand works.
+		// Double-dash escaped negative operand also works.
 		stdout.Reset()
 		stderr.Reset()
 		if code := run([]string{"--player", "mock", "volume", "--", "-0.1"}, &stdout, &stderr); code != 0 {
 			t.Fatalf("volume -- -0.1: code=%d stderr=%q", code, stderr.String())
 		}
-		if code := run([]string{"--player", "mock", "volume"}, &stdout, &stderr); code != 0 || stdout.String() != "0.600000\n" {
+		if code := run([]string{"--player", "mock", "volume"}, &stdout, &stderr); code != 0 || stdout.String() != "0.500000\n" {
 			t.Fatalf("volume after -- -0.1: code=%d stdout=%q", code, stdout.String())
 		}
 
@@ -261,9 +265,12 @@ func TestBaselineCommandsWithMockDBus(t *testing.T) {
 		if got := seekObj.lastSeek.Load(); got != -10_000_000 {
 			t.Fatalf("expected Seek -10000000, got %d", got)
 		}
-		// Baseline handwritten parser rejects raw "-10" with exit 2.
-		if code := run([]string{"--player", "seekmock", "position", "-10"}, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), "flag provided but not defined: -10") {
-			t.Fatalf("baseline raw negative position: code=%d stderr=%q", code, stderr.String())
+		// Additive improvement (#83): unescaped negative position "-10" is now accepted via plus-minus (unmatched).
+		if code := run([]string{"--player", "seekmock", "position", "-10"}, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+			t.Fatalf("migrated raw negative position: code=%d stderr=%q", code, stderr.String())
+		}
+		if got := seekObj.lastSeek.Load(); got != -10_000_000 {
+			t.Fatalf("expected Seek -10000000 after -10, got %d", got)
 		}
 		stderr.Reset()
 		if code := run([]string{"--player", "seekmock", "position", "bad"}, &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), "invalid position offset") {
@@ -466,18 +473,18 @@ func TestBaselinePlaylistAndTracklistSuccess(t *testing.T) {
 }
 
 func TestBaselineParsingHelpErrorsAndNoExtraDBus(t *testing.T) {
-	origPlayer := newPlayer
-	origManager := newPlayerManger
+	origPlayer := cli.NewPlayer
+	origManager := cli.NewPlayerManager
 	defer func() {
-		newPlayer = origPlayer
-		newPlayerManger = origManager
+		cli.NewPlayer = origPlayer
+		cli.NewPlayerManager = origManager
 	}()
 
-	newPlayer = func(string, playerctl.Source) (*playerctl.Player, error) {
+	cli.NewPlayer = func(string, playerctl.Source) (*playerctl.Player, error) {
 		t.Fatal("unexpected newPlayer call")
 		return nil, errors.New("unexpected")
 	}
-	newPlayerManger = func(playerctl.Source) (*playerctl.PlayerManager, error) {
+	cli.NewPlayerManager = func(playerctl.Source) (*playerctl.PlayerManager, error) {
 		t.Fatal("unexpected newPlayerManager call")
 		return nil, errors.New("unexpected")
 	}
@@ -490,21 +497,26 @@ func TestBaselineParsingHelpErrorsAndNoExtraDBus(t *testing.T) {
 		wantStderr string
 	}{
 		{"bare", nil, 2, "", "Usage: goplayerctl"},
-		{"-h", []string{"-h"}, 2, "", "Usage: goplayerctl"},
-		{"--help", []string{"--help"}, 2, "", "Usage: goplayerctl"},
-		{"help", []string{"help"}, 0, "Usage: goplayerctl", ""},
-		{"help status", []string{"help", "status"}, 0, "Usage: goplayerctl", ""},
-		{"status -h", []string{"status", "-h"}, 2, "", "Usage: goplayerctl"},
-		{"status --help", []string{"status", "--help"}, 2, "", "Usage: goplayerctl"},
+		// Upstream go-subcommand #479: -h/--help exits 0 and help writes to stderr; ErrUsage exits 1; version subcommand uses "Version: ...".
+		{"-h", []string{"-h"}, 0, "", "Usage: goplayerctl"},
+		{"--help", []string{"--help"}, 0, "", "Usage: goplayerctl"},
+		{"help", []string{"help"}, 0, "", "Usage: goplayerctl"},
+		{"help status", []string{"help", "status"}, 0, "", "Usage: goplayerctl [flags...] status"},
+		{"status -h", []string{"status", "-h"}, 0, "", "Usage: goplayerctl [flags...] status"},
+		{"status --help", []string{"status", "--help"}, 0, "", "Usage: goplayerctl [flags...] status"},
 		{"-v", []string{"-v"}, 0, "goplayerctl ", ""},
 		{"--version", []string{"--version"}, 0, "goplayerctl ", ""},
-		{"version", []string{"version"}, 0, "goplayerctl ", ""},
+		{"version", []string{"version"}, 0, "Version: ", ""},
 		{"daemon --version", []string{"daemon", "--version"}, 0, "goplayerctl ", ""},
 		{"--template-help", []string{"--template-help"}, 0, "Available Variables:", ""},
-		{"unknown cmd", []string{"nope"}, 2, "", "unknown command: nope"},
-		{"unknown flag", []string{"--bogus"}, 2, "", "flag provided but not defined: -bogus"},
-		{"malformed interval", []string{"--follow-interval", "notaduration", "status"}, 2, "", "invalid value"},
-		{"daemon bare --once baseline", []string{"daemon", "--once"}, 2, "", "flag provided but not defined: -once"},
+		{"unknown cmd", []string{"nope"}, 1, "", "unknown command: nope"},
+		{"unknown flag", []string{"--bogus"}, 1, "", "unknown flag"},
+		{"malformed interval", []string{"--follow-interval", "notaduration", "status"}, 1, "", "invalid value"},
+		// Strict unknown-flag rejection on (unmatched) signed commands without player discovery:
+		{"volume unknown flag", []string{"volume", "--bogus"}, 2, "", "unknown flag"},
+		{"volume unknown short flag", []string{"volume", "-z"}, 2, "", "unknown flag"},
+		{"volume unknown cluster", []string{"volume", "-az"}, 2, "", "unknown flag"},
+		{"position unknown flag", []string{"position", "--bogus"}, 2, "", "unknown flag"},
 	}
 
 	for _, tc := range cases {
@@ -532,30 +544,31 @@ func TestBaselineParsingHelpErrorsAndNoExtraDBus(t *testing.T) {
 
 func TestBaselineDaemonDBusLifecycle(t *testing.T) {
 	conn, _ := setupTestDBus(t)
-	origConnect := connectSessionDB
-	origManager := newPlayerManger
-	connectSessionDB = func(opts ...dbus.ConnOption) (*dbus.Conn, error) {
+	origConnect := cli.ConnectSessionDB
+	origManager := cli.NewPlayerManager
+	cli.ConnectSessionDB = func(opts ...dbus.ConnOption) (*dbus.Conn, error) {
 		return dbus.ConnectSessionBus(opts...)
 	}
 	// Limit discovery to session bus so tests run cleanly without a system bus socket.
-	newPlayerManger = func(playerctl.Source) (*playerctl.PlayerManager, error) {
+	cli.NewPlayerManager = func(playerctl.Source) (*playerctl.PlayerManager, error) {
 		return playerctl.NewPlayerManager(playerctl.SourceDBusSession)
 	}
 	t.Cleanup(func() {
-		connectSessionDB = origConnect
-		newPlayerManger = origManager
+		cli.ConnectSessionDB = origConnect
+		cli.NewPlayerManager = origManager
 	})
 
+	// Additive improvement (#83): `daemon --once` works directly without `--` escape.
 	var onceOut, onceErr bytes.Buffer
-	if code := run([]string{"daemon", "--", "--once"}, &onceOut, &onceErr); code != 0 || !strings.Contains(onceOut.String(), "mock") {
-		t.Fatalf("daemon -- --once failed: code=%d out=%q err=%q", code, onceOut.String(), onceErr.String())
+	if code := run([]string{"daemon", "--once"}, &onceOut, &onceErr); code != 0 || !strings.Contains(onceOut.String(), "mock") {
+		t.Fatalf("daemon --once failed: code=%d out=%q err=%q", code, onceOut.String(), onceErr.String())
 	}
 
-	d, err := newDaemon(20 * time.Millisecond)
+	d, err := cli.NewDaemon(20 * time.Millisecond)
 	if err != nil {
 		t.Fatalf("newDaemon: %v", err)
 	}
-	if err := d.exportService(); err != nil {
+	if err := d.ExportService(); err != nil {
 		t.Fatalf("exportService: %v", err)
 	}
 
@@ -563,7 +576,7 @@ func TestBaselineDaemonDBusLifecycle(t *testing.T) {
 	var out bytes.Buffer
 	done := make(chan error, 1)
 	go func() {
-		done <- d.run(ctx, &out)
+		done <- d.Run(ctx, &out)
 	}()
 
 	// Verify org.mpris.MediaPlayer2.playerctld is owned on the test bus.
@@ -573,7 +586,7 @@ func TestBaselineDaemonDBusLifecycle(t *testing.T) {
 	for time.Now().Before(deadline) {
 		if err := conn.BusObject().Call("org.freedesktop.DBus.ListNames", 0).Store(&names); err == nil {
 			for _, n := range names {
-				if n == serviceName {
+				if n == cli.DaemonServiceName {
 					found = true
 					break
 				}
@@ -589,7 +602,7 @@ func TestBaselineDaemonDBusLifecycle(t *testing.T) {
 		if err := <-done; err != nil {
 			t.Logf("daemon shutdown error after timeout: %v", err)
 		}
-		t.Fatalf("daemon did not register %s on D-Bus", serviceName)
+		t.Fatalf("daemon did not register %s on D-Bus", cli.DaemonServiceName)
 	}
 
 	cancel()

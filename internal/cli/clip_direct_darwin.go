@@ -1,6 +1,6 @@
 //go:build darwin
 
-package main
+package cli
 
 import (
 	"context"
@@ -8,9 +8,12 @@ import (
 	"golang.design/x/clipboard"
 )
 
+// InternalClipboardOwnerArg is unused on darwin where clipboard writes are direct.
+const InternalClipboardOwnerArg = "--internal-clipboard-owner"
+
 type directClipboardCopier struct{}
 
-func newPlatformClipboardCopier() clipboardCopier { return directClipboardCopier{} }
+func newPlatformClipboardCopier() ClipboardCopier { return directClipboardCopier{} }
 
 func (directClipboardCopier) Copy(text string) error {
 	if err := clipboard.Init(); err != nil {
@@ -20,4 +23,4 @@ func (directClipboardCopier) Copy(text string) error {
 	return err
 }
 
-func handleInternalClipboardOwner(args []string) (bool, int) { return false, 0 }
+func runClipboardOwnerFromRuntime(*Runtime) int { return 0 }
