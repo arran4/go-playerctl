@@ -586,7 +586,9 @@ func TestBaselineDaemonDBusLifecycle(t *testing.T) {
 	}
 	if !found {
 		cancel()
-		_ = <-done
+		if err := <-done; err != nil {
+			t.Logf("daemon shutdown error after timeout: %v", err)
+		}
 		t.Fatalf("daemon did not register %s on D-Bus", serviceName)
 	}
 
