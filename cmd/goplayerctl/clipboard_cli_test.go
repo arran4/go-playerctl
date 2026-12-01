@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/arran4/go-playerctl/internal/cli"
 	"github.com/arran4/go-playerctl/pkg/playerctl"
 )
 
@@ -24,24 +25,24 @@ func (f *fakeCopier) Copy(text string) error {
 
 func withCLIFakes(t *testing.T) *fakeCopier {
 	t.Helper()
-	originalCopier := defaultClipboardCopier
-	originalSelect := selectPlayers
-	originalRender := renderCommand
-	originalDump := renderDump
-	originalURL := lookupURL
+	originalCopier := cli.DefaultClipboardCopier
+	originalSelect := cli.SelectPlayers
+	originalRender := cli.RenderCommand
+	originalDump := cli.RenderDump
+	originalURL := cli.LookupURL
 	copier := &fakeCopier{}
-	defaultClipboardCopier = copier
-	selectPlayers = func(_, _ []string, _, _ bool) []string { return []string{"one"} }
-	renderCommand = func(_ string, _ string, stdout, _ io.Writer, _ cliOptions, _ []string) int {
+	cli.DefaultClipboardCopier = copier
+	cli.SelectPlayers = func(_, _ []string, _, _ bool) []string { return []string{"one"} }
+	cli.RenderCommand = func(_ string, _ string, stdout, _ io.Writer, _ cliOptions, _ []string) int {
 		_, _ = io.WriteString(stdout, "Björk — 世界\n")
 		return 0
 	}
 	t.Cleanup(func() {
-		defaultClipboardCopier = originalCopier
-		selectPlayers = originalSelect
-		renderCommand = originalRender
-		renderDump = originalDump
-		lookupURL = originalURL
+		cli.DefaultClipboardCopier = originalCopier
+		cli.SelectPlayers = originalSelect
+		cli.RenderCommand = originalRender
+		cli.RenderDump = originalDump
+		cli.LookupURL = originalURL
 	})
 	return copier
 }
@@ -70,15 +71,15 @@ func TestCopyFailurePreservesStdoutAndFails(t *testing.T) {
 
 func TestNilCopierIsAnError(t *testing.T) {
 	withCLIFakes(t)
-	defaultClipboardCopier = nil
-	if err := copyToClipboard("value"); err == nil {
+	cli.DefaultClipboardCopier = nil
+	if err := cli.CopyToClipboard("value"); err == nil {
 		t.Fatal("nil copier unexpectedly succeeded")
 	}
 }
 
 func TestFailedCommandDoesNotCopy(t *testing.T) {
 	copier := withCLIFakes(t)
-	renderCommand = func(_ string, _ string, _, stderr io.Writer, _ cliOptions, _ []string) int {
+	cli.RenderCommand = func(_ string, _ string, _, stderr io.Writer, _ cliOptions, _ []string) int {
 		_, _ = fmt.Fprintln(stderr, "query failed")
 		return 1
 	}
@@ -93,10 +94,10 @@ func TestFailedCommandDoesNotCopy(t *testing.T) {
 
 func TestAllPlayersCopyAggregatesOnce(t *testing.T) {
 	copier := withCLIFakes(t)
-	selectPlayers = func(_, _ []string, _, _ bool) []string { return []string{"foo", "bar"} }
-	renderCommand = func(_ string, instance string, stdout, _ io.Writer, opts cliOptions, _ []string) int {
+	cli.SelectPlayers = func(_, _ []string, _, _ bool) []string { return []string{"foo", "bar"} }
+	cli.RenderCommand = func(_ string, instance string, stdout, _ io.Writer, opts cliOptions, _ []string) int {
 		_, _ = fmt.Fprintf(stdout, "%s %s-value\n", instance, instance)
-		if !opts.allPlayers {
+		if !opts.AllPlayers {
 			t.Error("allPlayers option was not retained")
 		}
 		return 0
@@ -115,8 +116,8 @@ func TestDumpCommandsUseCopyPipeline(t *testing.T) {
 	for _, command := range []string{"dump", "dump-json"} {
 		t.Run(command, func(t *testing.T) {
 			copier := withCLIFakes(t)
-			renderDump = func(_ []string, stdout, _ io.Writer, opts cliOptions) int {
-				_, _ = fmt.Fprintf(stdout, "dump json=%v\n", opts.json)
+			cli.RenderDump = func(_ []string, stdout, _ io.Writer, opts cliOptions) int {
+				_, _ = fmt.Fprintf(stdout, "dump json=%v\n", opts.JSON)
 				return 0
 			}
 			var stdout, stderr bytes.Buffer
@@ -147,16 +148,16 @@ func TestCopyRejectedForNonFiniteCommands(t *testing.T) {
 }
 
 func TestSelectInstancesRankingAndIgnore(t *testing.T) {
-	originalDiscover, originalStatus := discoverPlayers, lookupStatus
-	discoverPlayers = func() ([]string, error) { return []string{"stopped", "paused", "playing", "ignored"}, nil }
+	originalDiscover, originalStatus := cli.DiscoverPlayers, cli.LookupStatus
+	cli.DiscoverPlayers = func() ([]string, error) { return []string{"stopped", "paused", "playing", "ignored"}, nil }
 	statuses := map[string]playerctl.PlaybackStatus{
 		"stopped": playerctl.PlaybackStatusStopped,
 		"paused":  playerctl.PlaybackStatusPaused,
 		"playing": playerctl.PlaybackStatusPlaying,
 		"ignored": playerctl.PlaybackStatusPlaying,
 	}
-	lookupStatus = func(instance string) (playerctl.PlaybackStatus, error) { return statuses[instance], nil }
-	t.Cleanup(func() { discoverPlayers, lookupStatus = originalDiscover, originalStatus })
+	cli.LookupStatus = func(instance string) (playerctl.PlaybackStatus, error) { return statuses[instance], nil }
+	t.Cleanup(func() { cli.DiscoverPlayers, cli.LookupStatus = originalDiscover, originalStatus })
 	got := selectInstances(nil, []string{"ignored"}, false, true)
 	want := []string{"playing", "paused", "stopped"}
 	if !reflect.DeepEqual(got, want) {
@@ -184,9 +185,9 @@ func TestURLSelectionSemanticsAndSchemes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			withCLIFakes(t)
-			selectPlayers = func(_, _ []string, _, _ bool) []string { return tt.instances }
+			cli.SelectPlayers = func(_, _ []string, _, _ bool) []string { return tt.instances }
 			var calls []string
-			lookupURL = func(instance string) (string, error) {
+			cli.LookupURL = func(instance string) (string, error) {
 				calls = append(calls, instance)
 				return tt.urls[instance], nil
 			}
@@ -201,8 +202,8 @@ func TestURLSelectionSemanticsAndSchemes(t *testing.T) {
 
 func TestAllPlayersURLRetainsAggregateAndCopiesOnce(t *testing.T) {
 	copier := withCLIFakes(t)
-	selectPlayers = func(_, _ []string, _, _ bool) []string { return []string{"foo", "bar"} }
-	lookupURL = func(instance string) (string, error) {
+	cli.SelectPlayers = func(_, _ []string, _, _ bool) []string { return []string{"foo", "bar"} }
+	cli.LookupURL = func(instance string) (string, error) {
 		return map[string]string{"foo": "spotify:x", "bar": "file:///音楽"}[instance], nil
 	}
 	var stdout, stderr bytes.Buffer
@@ -217,8 +218,8 @@ func TestAllPlayersURLRetainsAggregateAndCopiesOnce(t *testing.T) {
 
 func TestExplicitURLLookupErrorIsReportedAndNotCopied(t *testing.T) {
 	copier := withCLIFakes(t)
-	selectPlayers = func(_, _ []string, _, _ bool) []string { return []string{"spotify"} }
-	lookupURL = func(instance string) (string, error) {
+	cli.SelectPlayers = func(_, _ []string, _, _ bool) []string { return []string{"spotify"} }
+	cli.LookupURL = func(instance string) (string, error) {
 		return "", errors.New("D-Bus connection lost")
 	}
 	var stdout, stderr bytes.Buffer
@@ -239,9 +240,9 @@ func TestExplicitURLLookupErrorIsReportedAndNotCopied(t *testing.T) {
 
 func TestExplicitOrderedURLFallsBackAfterError(t *testing.T) {
 	withCLIFakes(t)
-	selectPlayers = func(_, _ []string, _, _ bool) []string { return []string{"foo", "bar"} }
+	cli.SelectPlayers = func(_, _ []string, _, _ bool) []string { return []string{"foo", "bar"} }
 	var calls []string
-	lookupURL = func(instance string) (string, error) {
+	cli.LookupURL = func(instance string) (string, error) {
 		calls = append(calls, instance)
 		if instance == "foo" {
 			return "", errors.New("foo unavailable")
@@ -260,8 +261,8 @@ func TestExplicitOrderedURLFallsBackAfterError(t *testing.T) {
 
 func TestAutomaticURLFallsBackAfterError(t *testing.T) {
 	withCLIFakes(t)
-	selectPlayers = func(_, _ []string, _, _ bool) []string { return []string{"playing", "paused"} }
-	lookupURL = func(instance string) (string, error) {
+	cli.SelectPlayers = func(_, _ []string, _, _ bool) []string { return []string{"playing", "paused"} }
+	cli.LookupURL = func(instance string) (string, error) {
 		if instance == "playing" {
 			return "", errors.New("playing query failed")
 		}
@@ -276,8 +277,8 @@ func TestAutomaticURLFallsBackAfterError(t *testing.T) {
 
 func TestAutomaticURLFinalDiagnosticRetainsAllQueryErrors(t *testing.T) {
 	withCLIFakes(t)
-	selectPlayers = func(_, _ []string, _, _ bool) []string { return []string{"playing", "paused", "stopped"} }
-	lookupURL = func(instance string) (string, error) {
+	cli.SelectPlayers = func(_, _ []string, _, _ bool) []string { return []string{"playing", "paused", "stopped"} }
+	cli.LookupURL = func(instance string) (string, error) {
 		switch instance {
 		case "playing":
 			return "", errors.New("connection refused")
@@ -301,8 +302,8 @@ func TestAutomaticURLFinalDiagnosticRetainsAllQueryErrors(t *testing.T) {
 
 func TestAllPlayersURLQueryErrorWithSuccessReturnsSuccess(t *testing.T) {
 	withCLIFakes(t)
-	selectPlayers = func(_, _ []string, _, _ bool) []string { return []string{"broken", "working"} }
-	lookupURL = func(instance string) (string, error) {
+	cli.SelectPlayers = func(_, _ []string, _, _ bool) []string { return []string{"broken", "working"} }
+	cli.LookupURL = func(instance string) (string, error) {
 		if instance == "broken" {
 			return "", errors.New("service disappeared")
 		}

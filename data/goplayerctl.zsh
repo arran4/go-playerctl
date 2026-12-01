@@ -79,6 +79,7 @@ _arguments -S -s\
 	'(--indent)'--indent='[Indent string for JSON output]:indent' \
 	'(--json)'--json'[Output JSON where supported]' \
 	'(--tui-scheme)'{--tui-scheme=}'[TUI control scheme]:scheme:(arrow vim winamp emacs)' \
+	'(--template-help)'--template-help'[Print detailed help for format templates and exit]' \
 	'(-f --format)'{-f,--format=}'[Format string for printing properties and metadata]' \
 	'(-i --ignore-player)'{-i,--ignore-player=}'[Comma separated list of players to ignore]:players:_sequence _goplayerctl_players' \
 	'(-a --all-players)'{-a,--all-players}'[Control all players instead of just the first]' \
