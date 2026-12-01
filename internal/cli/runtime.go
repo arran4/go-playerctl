@@ -180,6 +180,35 @@ func ProvideOptions(
 	}, nil
 }
 
+// HandleEarlyRootFlags handles root-level short-circuit flags before subcommand guards and player discovery.
+func HandleEarlyRootFlags(opts *Options, internalClipboardOwner bool, versionFlag bool, templateHelp bool, listAll bool) error {
+	if internalClipboardOwner {
+		code := runClipboardOwnerFromRuntime(opts.Runtime)
+		return &cmd.ErrExitCode{Code: code}
+	}
+	if versionFlag {
+		v, c, d := currentBuildInfo()
+		fmt.Fprintf(opts.out(), "goplayerctl %s (commit: %s, date: %s)\n", v, c, d)
+		return &cmd.ErrExitCode{Code: 0}
+	}
+	if templateHelp {
+		printTemplateHelp(opts.out())
+		return &cmd.ErrExitCode{Code: 0}
+	}
+	if listAll {
+		manager, err := NewPlayerManager(playerctl.SourceNone)
+		if err != nil {
+			fmt.Fprintf(opts.errOut(), "failed to list players: %v\n", err)
+			return &cmd.ErrExitCode{Code: 1}
+		}
+		for _, name := range manager.PlayerNames() {
+			fmt.Fprintln(opts.out(), name.Instance)
+		}
+		return &cmd.ErrExitCode{Code: 0}
+	}
+	return nil
+}
+
 func resolvePlayers(opts *Options, keepAllRanked bool) ([]string, error) {
 	instances := SelectPlayers(opts.Players, opts.IgnorePlayers, opts.CLI.AllPlayers, keepAllRanked)
 	if len(instances) == 0 {

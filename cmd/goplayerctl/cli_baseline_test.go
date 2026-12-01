@@ -72,6 +72,7 @@ func TestBaselineCommandsWithMockDBus(t *testing.T) {
 			{[]string{"--player", "mock", "title"}, "Mock Title\n"},
 			{[]string{"--player", "mock", "track"}, "7\n"},
 			{[]string{"--player", "mock", "format", "{{.artist}} - {{.title}}"}, "Mock Artist - Mock Title\n"},
+			{[]string{"--player", "mock", "format", "--", "- {{.title}}"}, "- Mock Title\n"},
 			{[]string{"--player", "mock", "url"}, "https://example.test/track/7\n"},
 			{[]string{"--player", "mock", "-f", "{{uc .status}}|{{lc .album}}|{{default .missing \"fallback\"}}|{{trunc .title 4}}|{{add 2 3}}|{{sub 5 2}}", "metadata"}, "PLAYING|mock album|fallback|Moc…|5|3\n"},
 		}
@@ -193,6 +194,16 @@ func TestBaselineCommandsWithMockDBus(t *testing.T) {
 		}
 		if code := run([]string{"--player", "mock", "volume"}, &stdout, &stderr); code != 0 || stdout.String() != "0.500000\n" {
 			t.Fatalf("volume after -- -0.1: code=%d stdout=%q", code, stdout.String())
+		}
+
+		// Interspersed flag after negative signed operand also works.
+		stdout.Reset()
+		stderr.Reset()
+		if code := run([]string{"volume", "-0.1", "--player", "mock"}, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+			t.Fatalf("volume -0.1 --player mock: code=%d stderr=%q", code, stderr.String())
+		}
+		if code := run([]string{"--player", "mock", "volume"}, &stdout, &stderr); code != 0 || stdout.String() != "0.400000\n" {
+			t.Fatalf("volume after -0.1 --player mock: code=%d stdout=%q", code, stdout.String())
 		}
 
 		// Clamping at 1.0 and 0.0
@@ -507,11 +518,23 @@ func TestBaselineParsingHelpErrorsAndNoExtraDBus(t *testing.T) {
 		{"-v", []string{"-v"}, 0, "goplayerctl ", ""},
 		{"--version", []string{"--version"}, 0, "goplayerctl ", ""},
 		{"version", []string{"version"}, 0, "Version: ", ""},
+		// Upstream go-subcommand #479: plus-minus hardcodes `--version` special token to print "Version: ...".
+		{"status --version", []string{"status", "--version"}, 0, "Version: ", ""},
+		{"status -v", []string{"status", "-v"}, 0, "goplayerctl ", ""},
+		{"--version status", []string{"--version", "status"}, 0, "goplayerctl ", ""},
 		{"daemon --version", []string{"daemon", "--version"}, 0, "goplayerctl ", ""},
+		{"--version daemon", []string{"--version", "daemon"}, 0, "goplayerctl ", ""},
+		{"daemon -- --version", []string{"daemon", "--", "--version"}, 0, "goplayerctl ", ""},
+		{"daemon -- --bogus", []string{"daemon", "--", "--bogus"}, 2, "", "flag provided but not defined"},
+		{"--copy daemon --version", []string{"--copy", "daemon", "--version"}, 2, "", "--copy is not supported for daemon"},
 		{"--template-help", []string{"--template-help"}, 0, "Available Variables:", ""},
+		{"--template-help status", []string{"--template-help", "status"}, 0, "Available Variables:", ""},
 		{"unknown cmd", []string{"nope"}, 1, "", "unknown command: nope"},
 		{"unknown flag", []string{"--bogus"}, 1, "", "unknown flag"},
 		{"malformed interval", []string{"--follow-interval", "notaduration", "status"}, 1, "", "invalid value"},
+		{"malformed interval with --version", []string{"--follow-interval", "notaduration", "--version"}, 1, "", "invalid value"},
+		{"format unknown flag", []string{"format", "--bogus"}, 1, "", "unknown flag"},
+		{"format trailing unknown flag", []string{"format", "{{.title}}", "--bogus"}, 1, "", "unknown flag"},
 		// Strict unknown-flag rejection on (unmatched) signed commands without player discovery:
 		{"volume unknown flag", []string{"volume", "--bogus"}, 2, "", "unknown flag"},
 		{"volume unknown short flag", []string{"volume", "-z"}, 2, "", "unknown flag"},
@@ -558,7 +581,11 @@ func TestBaselineDaemonDBusLifecycle(t *testing.T) {
 		cli.NewPlayerManager = origManager
 	})
 
-	// Additive improvement (#83): `daemon --once` works directly without `--` escape.
+	// Both baseline `daemon -- --once` and additive `daemon --once` work.
+	var legacyOut, legacyErr bytes.Buffer
+	if code := run([]string{"daemon", "--", "--once"}, &legacyOut, &legacyErr); code != 0 || !strings.Contains(legacyOut.String(), "mock") {
+		t.Fatalf("daemon -- --once failed: code=%d out=%q err=%q", code, legacyOut.String(), legacyErr.String())
+	}
 	var onceOut, onceErr bytes.Buffer
 	if code := run([]string{"daemon", "--once"}, &onceOut, &onceErr); code != 0 || !strings.Contains(onceOut.String(), "mock") {
 		t.Fatalf("daemon --once failed: code=%d out=%q err=%q", code, onceOut.String(), onceErr.String())

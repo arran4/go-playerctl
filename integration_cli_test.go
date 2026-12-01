@@ -60,17 +60,22 @@ func TestPlayerctlVersionCommandIntegration(t *testing.T) {
 	for _, args := range [][]string{
 		{"--version"},
 		{"-v"},
+		{"status", "-v"},
+		{"--version", "status"},
 		{"daemon", "--version"},
+		{"daemon", "--", "--version"},
 	} {
 		stdout, stderr, code := runCLI(t, nil, args...)
 		if code != 0 || !strings.Contains(stdout, "goplayerctl") || stderr != "" {
 			t.Fatalf("%v failed: code=%d stdout=%q stderr=%q", args, code, stdout, stderr)
 		}
 	}
-	// Upstream go-subcommand #479: built-in `version` subcommand prints "Version: ...".
-	stdout, stderr, code := runCLI(t, nil, "version")
-	if code != 0 || !strings.Contains(stdout, "Version:") || stderr != "" {
-		t.Fatalf("version failed: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	// Upstream go-subcommand #479: built-in `version` subcommand and plus-minus `--version` print "Version: ...".
+	for _, args := range [][]string{{"version"}, {"status", "--version"}} {
+		stdout, stderr, code := runCLI(t, nil, args...)
+		if code != 0 || !strings.Contains(stdout, "Version:") || stderr != "" {
+			t.Fatalf("%v failed: code=%d stdout=%q stderr=%q", args, code, stdout, stderr)
+		}
 	}
 }
 
@@ -110,6 +115,8 @@ func TestPlayerctlBaselineErrorsAndSignedOperandsIntegration(t *testing.T) {
 		{"unknown-flag", nil, []string{"--bogus"}, 1, "", "unknown flag"},
 		{"bad-interval", nil, []string{"--follow-interval", "notaduration", "status"}, 1, "", "invalid value"},
 		{"format-missing-arg", nil, []string{"--player", "vlc", "format"}, 2, "", "format command requires a template string"},
+		{"format-trailing-unknown-flag", nil, []string{"format", "{{.title}}", "--bogus"}, 1, "", "unknown flag"},
+		{"daemon-legacy-unknown-flag", nil, []string{"daemon", "--", "--bogus"}, 2, "", "flag provided but not defined"},
 		// Additive improvement (#83): unescaped negative operands pass validation and reach D-Bus player connection.
 		{"raw-negative-volume", noBusEnv, []string{"--player", "vlc", "volume", "-0.1"}, 1, "", "failed to connect player"},
 		{"raw-negative-position", noBusEnv, []string{"--player", "vlc", "position", "-10"}, 1, "", "failed to connect player"},

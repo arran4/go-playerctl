@@ -885,6 +885,15 @@ func (c *RootCmd) Execute(args []string) (err error) {
 		c.Usage()
 		return nil
 	}
+	{
+		dep0, depErr0 := c.ProvideOptions()
+		if depErr0 != nil {
+			return depErr0
+		}
+		if err := cli.HandleEarlyRootFlags(dep0, c.internalClipboardOwner, c.versionFlag, c.templateHelp, c.listAll); err != nil {
+			return err
+		}
+	}
 	if c.CommandAction != nil {
 		if err := c.CommandAction(c); err != nil {
 			return err

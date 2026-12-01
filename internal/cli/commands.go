@@ -3,16 +3,14 @@ package cli
 import (
 	"fmt"
 	"io"
-	"strings"
 	"time"
 
 	"github.com/arran4/go-playerctl/cmd"
-	"github.com/arran4/go-playerctl/pkg/playerctl"
 )
 
 // Root is a subcommand `goplayerctl` -- Control MPRIS media players from the command line.
 // CLI-Parser: gnu
-// Requires: ProvideOptions, ProvideSelectedPlayers, ProvideRankedPlayers
+// Requires: HandleEarlyRootFlags, ProvideOptions, ProvideSelectedPlayers, ProvideRankedPlayers
 //
 // Flags:
 //
@@ -48,44 +46,6 @@ func Root(
 	internalClipboardOwner bool,
 	Runtime *Runtime,
 ) error {
-	if followInterval != "" {
-		if _, err := time.ParseDuration(followInterval); err != nil {
-			return &cmd.UsageError{
-				CommandPath: "goplayerctl",
-				Flag:        "follow-interval",
-				Kind:        cmd.UsageInvalidValue,
-				Err:         err,
-				Message:     fmt.Sprintf("invalid value %q for flag -follow-interval: %v", followInterval, err),
-			}
-		}
-	}
-	if internalClipboardOwner {
-		code := runClipboardOwnerFromRuntime(Runtime)
-		if code == 0 {
-			return nil
-		}
-		return &cmd.ErrExitCode{Code: code}
-	}
-	if versionFlag {
-		v, c, d := currentBuildInfo()
-		fmt.Fprintf(Runtime.out(), "goplayerctl %s (commit: %s, date: %s)\n", v, c, d)
-		return nil
-	}
-	if templateHelp {
-		printTemplateHelp(Runtime.out())
-		return nil
-	}
-	if listAll {
-		manager, err := NewPlayerManager(playerctl.SourceNone)
-		if err != nil {
-			fmt.Fprintf(Runtime.errOut(), "failed to list players: %v\n", err)
-			return &cmd.ErrExitCode{Code: 1}
-		}
-		for _, name := range manager.PlayerNames() {
-			fmt.Fprintln(Runtime.out(), name.Instance)
-		}
-		return nil
-	}
 	fmt.Fprintf(Runtime.errOut(), "Usage: %s [OPTION...] COMMAND\n\nUse '%s help' for more information.\n", programName(), programName())
 	return &cmd.ErrExitCode{Code: 2}
 }
@@ -182,21 +142,14 @@ func Metadata(key string, opts *Options, sel func() (*SelectedPlayers, error)) e
 //
 // Flags:
 //
-//	args: (unmatched) Template string and optional trailing arguments
-func Format(args []string, opts *Options, sel func() (*SelectedPlayers, error)) error {
-	if len(args) == 0 {
+//	template: @1 (optional) Format template string
+func Format(template string, opts *Options, sel func() (*SelectedPlayers, error)) error {
+	if template == "" {
 		fmt.Fprintln(opts.errOut(), "format command requires a template string")
 		return &cmd.ErrExitCode{Code: 2}
 	}
-	first := args[0]
-	if strings.HasPrefix(first, "--") || strings.HasPrefix(first, "++") ||
-		(len(first) >= 2 && (first[0] == '-' || first[0] == '+') && ((first[1] >= 'a' && first[1] <= 'z') || (first[1] >= 'A' && first[1] <= 'Z'))) {
-		fmt.Fprintf(opts.errOut(), "unknown flag: %s\n", first)
-		return &cmd.ErrExitCode{Code: 2}
-	}
 	cliOpts := opts.CLI
-	cliOpts.Format = first
-	cliOpts.Args = args[1:]
+	cliOpts.Format = template
 	return runMetadataQuery("metadata", opts, sel, cliOpts)
 }
 
@@ -402,9 +355,15 @@ func Mock(opts *Options) error {
 //
 //	once: --once Refresh players once and print order
 //	refreshInterval: --refresh-interval (default: 2s) Refresh interval
-//	versionFlag: -v --version Print version
-func Daemon(once bool, refreshInterval time.Duration, versionFlag bool, opts *Options) error {
-	if versionFlag {
+//	daemonVersionFlag: -v --version Print version
+//	extra: ... Optional legacy '--'-escaped daemon flags
+func Daemon(once bool, refreshInterval time.Duration, daemonVersionFlag bool, opts *Options, extra ...string) error {
+	var err error
+	once, refreshInterval, daemonVersionFlag, err = parseLegacyDaemonFlags(extra, once, refreshInterval, daemonVersionFlag, opts.errOut())
+	if err != nil {
+		return err
+	}
+	if daemonVersionFlag {
 		v, c, d := currentBuildInfo()
 		fmt.Fprintf(opts.out(), "goplayerctl %s (commit: %s, date: %s)\n", v, c, d)
 		return nil

@@ -2,14 +2,17 @@ package cli
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
 
+	"github.com/arran4/go-playerctl/cmd"
 	"github.com/arran4/go-playerctl/pkg/playerctl"
 	"github.com/godbus/dbus/v5"
 )
@@ -192,4 +195,24 @@ func (d *DaemonState) ActivePlayer() (string, int64, *dbus.Error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.active, d.lastActivityUnix, nil
+}
+
+func parseLegacyDaemonFlags(extra []string, once bool, refreshInterval time.Duration, versionFlag bool, stderr io.Writer) (bool, time.Duration, bool, error) {
+	if len(extra) == 0 {
+		return once, refreshInterval, versionFlag, nil
+	}
+	fs := flag.NewFlagSet("playerctld", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.BoolVar(&versionFlag, "version", versionFlag, "print version")
+	fs.BoolVar(&versionFlag, "v", versionFlag, "print version")
+	fs.BoolVar(&once, "once", once, "refresh players once and print order")
+	fs.DurationVar(&refreshInterval, "refresh-interval", refreshInterval, "refresh interval")
+	if err := fs.Parse(extra); err != nil {
+		return false, 0, false, &cmd.ErrExitCode{Code: 2}
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "unexpected arguments: %s\n", strings.Join(fs.Args(), " "))
+		return false, 0, false, &cmd.ErrExitCode{Code: 2}
+	}
+	return once, refreshInterval, versionFlag, nil
 }
