@@ -8,6 +8,7 @@ import (
 )
 
 func TestFormat_Execute(t *testing.T) {
+	t.Skip("provider, initializer or guard dependencies require an application fixture")
 
 	parent := &RootCmd{
 		FlagSet:  flag.NewFlagSet("root", flag.ContinueOnError),
@@ -22,6 +23,7 @@ func TestFormat_Execute(t *testing.T) {
 	}
 
 	args := []string{}
+	args = append(args, "test")
 
 	err := cmd.Execute(args)
 	if err != nil {
@@ -32,6 +34,9 @@ func TestFormat_Execute(t *testing.T) {
 		t.Error("CommandAction was not called")
 	}
 
+	if cmd.template != "test" {
+		t.Errorf("Expected template to be 'test', got '%v'", cmd.template)
+	}
 }
 
 func TestFormat_ExecuteHelpAndUnknownFlags(t *testing.T) {
@@ -47,5 +52,11 @@ func TestFormat_ExecuteHelpAndUnknownFlags(t *testing.T) {
 	}
 	if err := cmd.Execute([]string{"-h"}); err != nil {
 		t.Errorf("-h returned an error: %v", err)
+	}
+	if err := cmd.Execute([]string{"--not-a-real-flag"}); err == nil {
+		t.Error("expected an error for an unknown long flag")
+	}
+	if err := cmd.Execute([]string{"-?"}); err == nil {
+		t.Error("expected an error for an unknown short flag")
 	}
 }

@@ -19,7 +19,7 @@ var _ Cmd = (*Format)(nil)
 type Format struct {
 	*RootCmd
 	Flags           *flag.FlagSet
-	args            []string
+	template        string
 	opts            *cli.Options
 	sel             func() (*cli.SelectedPlayers, error)
 	SubCommands     map[string]func() Cmd
@@ -547,7 +547,7 @@ func (c *Format) Execute(args []string) (err error) {
 	for name := range c.SubCommands {
 		subcmdMap[name] = true
 	}
-	remainingArgs, seenFlags, commitFlags, dashDashSeen, pmSpecial, err := parsePlusMinus(args, c.commandPath(), plusMinusShort, plusMinusLong, subcmdMap, true)
+	remainingArgs, seenFlags, commitFlags, dashDashSeen, pmSpecial, err := parsePlusMinus(args, c.commandPath(), plusMinusShort, plusMinusLong, subcmdMap)
 	if err != nil {
 		return err
 	}
@@ -584,11 +584,28 @@ func (c *Format) Execute(args []string) (err error) {
 		c.Usage()
 		return nil
 	}
-	c.args = remainingArgs
+	// Handle positional argument template
+	{
+		argIndex := 0
+		if argIndex >= 0 && argIndex < len(remainingArgs) {
+			argVal := remainingArgs[argIndex]
+			c.template = argVal
+		} else {
+		}
+	}
 	if err := c.commitAll(); err != nil {
 		return err
 	}
 
+	{
+		dep0, depErr0 := c.ProvideOptions()
+		if depErr0 != nil {
+			return depErr0
+		}
+		if err := cli.HandleEarlyRootFlags(dep0, c.internalClipboardOwner, c.versionFlag, c.templateHelp, c.listAll); err != nil {
+			return err
+		}
+	}
 	{
 		dep0, depErr0 := c.ProvideOptions()
 		if depErr0 != nil {
@@ -629,7 +646,7 @@ func (c *RootCmd) NewFormat() *Format {
 
 	v.CommandAction = func(c *Format) error {
 
-		err := cli.Format(c.args, c.opts, c.sel)
+		err := cli.Format(c.template, c.opts, c.sel)
 		if err != nil {
 			var exitCode *cmd.ErrExitCode
 			if errors.As(err, &exitCode) {

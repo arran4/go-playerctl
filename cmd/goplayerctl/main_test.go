@@ -45,7 +45,7 @@ func TestRunValidationAndVersion(t *testing.T) {
 	out.Reset()
 	errOut.Reset()
 	code = run([]string{"--player", "vlc", "nope"}, &out, &errOut)
-	// go-subcommand v0.0.34 exits 1 on ErrUsage (see #479 / #83).
+	// go-subcommand v0.0.35 exits 1 on ErrUsage (see #479 / #83).
 	if code != 1 || !strings.Contains(errOut.String(), "unknown command") {
 		t.Fatalf("unknown command check failed: code=%d out=%q err=%q", code, out.String(), errOut.String())
 	}

@@ -594,6 +594,15 @@ func (c *Volume) Execute(args []string) (err error) {
 		if depErr0 != nil {
 			return depErr0
 		}
+		if err := cli.HandleEarlyRootFlags(dep0, c.internalClipboardOwner, c.versionFlag, c.templateHelp, c.listAll); err != nil {
+			return err
+		}
+	}
+	{
+		dep0, depErr0 := c.ProvideOptions()
+		if depErr0 != nil {
+			return depErr0
+		}
 		if err := cli.RejectFollowAndCopy(dep0); err != nil {
 			return err
 		}
