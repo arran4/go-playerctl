@@ -20,13 +20,14 @@ var _ Cmd = (*Daemon)(nil)
 
 type Daemon struct {
 	*RootCmd
-	Flags           *flag.FlagSet
-	once            bool
-	refreshInterval time.Duration
-	versionFlag     bool
-	opts            *cli.Options
-	SubCommands     map[string]func() Cmd
-	CommandAction   func(c *Daemon) error
+	Flags             *flag.FlagSet
+	once              bool
+	refreshInterval   time.Duration
+	daemonVersionFlag bool
+	opts              *cli.Options
+	extra             []string
+	SubCommands       map[string]func() Cmd
+	CommandAction     func(c *Daemon) error
 }
 
 type UsageDataDaemon struct {
@@ -116,15 +117,15 @@ func (c *Daemon) Execute(args []string) (err error) {
 				}
 				c.refreshInterval = v
 
-			case "versionFlag", "version":
+			case "daemonVersionFlag", "version":
 				if hasValue {
 					b, err := strconv.ParseBool(value)
 					if err != nil {
 						return c.usageError(cmd.UsageInvalidValue, name, err, "invalid boolean value for flag %s: %s", name, value)
 					}
-					c.versionFlag = b
+					c.daemonVersionFlag = b
 				} else {
-					c.versionFlag = true
+					c.daemonVersionFlag = true
 				}
 			default:
 				return c.usageError(cmd.UsageUnknownFlag, name, nil, "unknown flag: --%s", name)
@@ -142,7 +143,7 @@ func (c *Daemon) Execute(args []string) (err error) {
 
 				if char == "v" {
 					found = true
-					c.versionFlag = true
+					c.daemonVersionFlag = true
 				}
 				if !found {
 					return c.usageError(cmd.UsageUnknownFlag, char, nil, "unknown flag: -%s", char)
@@ -177,7 +178,25 @@ func (c *Daemon) Execute(args []string) (err error) {
 		c.Usage()
 		return nil
 	}
+	// Handle vararg extra
+	{
+		varArgStart := 0
+		if varArgStart > len(remainingArgs) {
+			varArgStart = len(remainingArgs)
+		}
+		varArgs := remainingArgs[varArgStart:]
+		c.extra = varArgs
+	}
 
+	{
+		dep0, depErr0 := c.ProvideOptions()
+		if depErr0 != nil {
+			return depErr0
+		}
+		if err := cli.HandleEarlyRootFlags(dep0, c.internalClipboardOwner, c.versionFlag, c.templateHelp, c.listAll); err != nil {
+			return err
+		}
+	}
 	{
 		dep0, depErr0 := c.ProvideOptions()
 		if depErr0 != nil {
@@ -240,13 +259,13 @@ func (c *RootCmd) NewDaemon() *Daemon {
 		set.DurationVar(&v.refreshInterval, "refresh-interval", 0, "Refresh interval")
 	}
 
-	set.BoolVar(&v.versionFlag, "version", false, "Print version")
-	set.BoolVar(&v.versionFlag, "v", false, "Print version")
+	set.BoolVar(&v.daemonVersionFlag, "version", false, "Print version")
+	set.BoolVar(&v.daemonVersionFlag, "v", false, "Print version")
 	set.Usage = v.Usage
 
 	v.CommandAction = func(c *Daemon) error {
 
-		err := cli.Daemon(c.once, c.refreshInterval, c.versionFlag, c.opts)
+		err := cli.Daemon(c.once, c.refreshInterval, c.daemonVersionFlag, c.opts, c.extra...)
 		if err != nil {
 			var exitCode *cmd.ErrExitCode
 			if errors.As(err, &exitCode) {
