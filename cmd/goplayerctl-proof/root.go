@@ -10,8 +10,8 @@ import (
 	"os"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
+	"time"
 
 	"github.com/arran4/go-playerctl/cmd"
 	"github.com/arran4/go-playerctl/cmd/goplayerctl-proof/templates"
@@ -83,12 +83,14 @@ type RootCmd struct {
 	format                     string
 	follow                     bool
 	copyOutput                 bool
-	followInterval             string
+	followInterval             time.Duration
 	templateHelp               bool
-	versionFlag                bool
+	v                          bool
 	internalClipboardOwner     bool
 	Runtime                    *cliproof.Runtime
 	CommandAction              func(c *RootCmd) error
+	plusMinusCommit            func() error
+	seenFlags                  map[string]bool
 	provideOptionsOnce         sync.Once
 	provideOptions             *cliproof.Options
 	provideOptionsErr          error
@@ -120,7 +122,7 @@ func (c *RootCmd) ProvideOptions() (*cliproof.Options, error) {
 			c.provideOptions = zero
 			c.provideOptionsErr = nil
 		})
-		c.provideOptions, c.provideOptionsErr = cliproof.ProvideOptions(c.Runtime, c.player, c.ignorePlayer, c.allPlayers, c.format, c.follow, c.followInterval, c.copyOutput)
+		c.provideOptions, c.provideOptionsErr = cliproof.ProvideOptions(c.Runtime, c.player, c.ignorePlayer, c.allPlayers, c.format, c.follow, c.followInterval, c.copyOutput, c.v)
 		if c.provideOptionsErr == nil {
 			if closer, ok := interface{}(c.provideOptions).(io.Closer); ok {
 				c.registerCleanup(closer.Close)
@@ -183,6 +185,19 @@ type CommandIO struct {
 type RootOptions struct {
 	IO      CommandIO
 	Runtime *cliproof.Runtime
+}
+
+func (c *RootCmd) commitAll() error {
+	if c.plusMinusCommit != nil {
+		fn := c.plusMinusCommit
+		c.plusMinusCommit = nil
+		return fn()
+	}
+	return nil
+}
+
+func (c *RootCmd) hasSeenFlag(name string) bool {
+	return c.seenFlags != nil && c.seenFlags[name]
 }
 
 func (c *RootCmd) Usage() {
@@ -257,18 +272,21 @@ func NewRootWithOptions(name, version, commit, date string, opts RootOptions) (*
 
 	c.BoolVar(&c.copyOutput, "copy", false, "Copy output to clipboard")
 
-	c.StringVar(&c.followInterval, "follow-interval", "1s", "Follow polling interval")
+	if d, err := time.ParseDuration("1s"); err == nil {
+		c.DurationVar(&c.followInterval, "follow-interval", d, "Follow polling interval")
+	} else {
+		c.DurationVar(&c.followInterval, "follow-interval", 0, "Follow polling interval")
+	}
 
 	c.BoolVar(&c.templateHelp, "template-help", false, "Print template help and exit")
 
-	c.BoolVar(&c.versionFlag, "version", false, "Print version information and exit")
-	c.BoolVar(&c.versionFlag, "v", false, "Print version information and exit")
+	c.BoolVar(&c.v, "v", false, "Print version information and exit")
 
 	c.BoolVar(&c.internalClipboardOwner, "internal-clipboard-owner", false, "Internal clipboard owner mode")
 
 	c.CommandAction = func(c *RootCmd) error {
 
-		err := cliproof.Root(c.player, c.ignorePlayer, c.allPlayers, c.listAll, c.format, c.follow, c.copyOutput, c.followInterval, c.templateHelp, c.versionFlag, c.internalClipboardOwner, c.Runtime)
+		err := cliproof.Root(c.player, c.ignorePlayer, c.allPlayers, c.listAll, c.format, c.follow, c.copyOutput, c.followInterval, c.templateHelp, c.v, c.internalClipboardOwner, c.Runtime)
 		if err != nil {
 			var exitCode *cmd.ErrExitCode
 			if errors.As(err, &exitCode) {
@@ -418,265 +436,406 @@ func (c *RootCmd) Execute(args []string) (err error) {
 		}
 		c.resets = nil
 	}()
-	var remainingArgs []string
-	dashDashSeen := false
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if arg == "--" {
-			dashDashSeen = true
-			remainingArgs = append(remainingArgs, args[i+1:]...)
-			break
-		}
-		if strings.HasPrefix(arg, "--") {
-			if arg == "--help" {
-				c.Usage()
+	plusMinusOptions := map[string]plusMinusOption{
+		"player": {
+			Key:               "player",
+			Boolean:           false,
+			IO:                false,
+			SupportsBarePlus:  false,
+			SupportsValuePlus: false,
+			Set: func(value string) error {
+				v := value
+				c.player = append(c.player, v)
 				return nil
-			}
-			name := arg[2:]
-			value := ""
-			hasValue := false
-			if strings.Contains(name, "=") {
-				parts := strings.SplitN(name, "=", 2)
-				name = parts[0]
-				value = parts[1]
-				hasValue = true
-			}
-			_ = value
-			_ = hasValue
-			switch name {
-
-			case "player":
-				if !hasValue {
-					if i+1 < len(args) {
-						value = args[i+1]
-						i++
-					} else {
-						return c.usageError(cmd.UsageMissingFlagValue, name, nil, "flag %s requires a value", name)
-					}
-				}
-				c.player = append(c.player, value)
-
-			case "ignorePlayer", "ignore-player":
-				if !hasValue {
-					if i+1 < len(args) {
-						value = args[i+1]
-						i++
-					} else {
-						return c.usageError(cmd.UsageMissingFlagValue, name, nil, "flag %s requires a value", name)
-					}
-				}
-				c.ignorePlayer = append(c.ignorePlayer, value)
-
-			case "allPlayers", "all-players":
-				if hasValue {
-					b, err := strconv.ParseBool(value)
-					if err != nil {
-						return c.usageError(cmd.UsageInvalidValue, name, err, "invalid boolean value for flag %s: %s", name, value)
-					}
-					c.allPlayers = b
-				} else {
-					c.allPlayers = true
-				}
-
-			case "listAll", "list-all":
-				if hasValue {
-					b, err := strconv.ParseBool(value)
-					if err != nil {
-						return c.usageError(cmd.UsageInvalidValue, name, err, "invalid boolean value for flag %s: %s", name, value)
-					}
-					c.listAll = b
-				} else {
-					c.listAll = true
-				}
-
-			case "format":
-				if !hasValue {
-					if i+1 < len(args) {
-						value = args[i+1]
-						i++
-					} else {
-						return c.usageError(cmd.UsageMissingFlagValue, name, nil, "flag %s requires a value", name)
-					}
-				}
-				c.format = value
-
-			case "follow":
-				if hasValue {
-					b, err := strconv.ParseBool(value)
-					if err != nil {
-						return c.usageError(cmd.UsageInvalidValue, name, err, "invalid boolean value for flag %s: %s", name, value)
-					}
-					c.follow = b
-				} else {
-					c.follow = true
-				}
-
-			case "copyOutput", "copy":
-				if hasValue {
-					b, err := strconv.ParseBool(value)
-					if err != nil {
-						return c.usageError(cmd.UsageInvalidValue, name, err, "invalid boolean value for flag %s: %s", name, value)
-					}
-					c.copyOutput = b
-				} else {
-					c.copyOutput = true
-				}
-
-			case "followInterval", "follow-interval":
-				if !hasValue {
-					if i+1 < len(args) {
-						value = args[i+1]
-						i++
-					} else {
-						return c.usageError(cmd.UsageMissingFlagValue, name, nil, "flag %s requires a value", name)
-					}
-				}
-				c.followInterval = value
-
-			case "templateHelp", "template-help":
-				if hasValue {
-					b, err := strconv.ParseBool(value)
-					if err != nil {
-						return c.usageError(cmd.UsageInvalidValue, name, err, "invalid boolean value for flag %s: %s", name, value)
-					}
-					c.templateHelp = b
-				} else {
-					c.templateHelp = true
-				}
-
-			case "versionFlag", "version":
-				if hasValue {
-					b, err := strconv.ParseBool(value)
-					if err != nil {
-						return c.usageError(cmd.UsageInvalidValue, name, err, "invalid boolean value for flag %s: %s", name, value)
-					}
-					c.versionFlag = b
-				} else {
-					c.versionFlag = true
-				}
-
-			case "internalClipboardOwner", "internal-clipboard-owner":
-				if hasValue {
-					b, err := strconv.ParseBool(value)
-					if err != nil {
-						return c.usageError(cmd.UsageInvalidValue, name, err, "invalid boolean value for flag %s: %s", name, value)
-					}
-					c.internalClipboardOwner = b
-				} else {
-					c.internalClipboardOwner = true
-				}
-			default:
-				return c.usageError(cmd.UsageUnknownFlag, name, nil, "unknown flag: --%s", name)
-			}
-		} else if strings.HasPrefix(arg, "-") && arg != "-" {
-			// Short flags
-			shorts := arg[1:]
-			for j := 0; j < len(shorts); j++ {
-				char := string(shorts[j])
-				if char == "h" {
-					c.Usage()
+			},
+			StageMinus: func(value string) (func() error, error) {
+				v := value
+				return func() error {
+					c.player = append(c.player, v)
 					return nil
+				}, nil
+			},
+			StageBarePlus: func() (func() error, error) {
+				return nil, nil
+			},
+			StageValuePlus: func(value string) (func() error, error) {
+				return nil, nil
+			},
+		},
+		"ignorePlayer": {
+			Key:               "ignorePlayer",
+			Boolean:           false,
+			IO:                false,
+			SupportsBarePlus:  false,
+			SupportsValuePlus: false,
+			Set: func(value string) error {
+				v := value
+				c.ignorePlayer = append(c.ignorePlayer, v)
+				return nil
+			},
+			StageMinus: func(value string) (func() error, error) {
+				v := value
+				return func() error {
+					c.ignorePlayer = append(c.ignorePlayer, v)
+					return nil
+				}, nil
+			},
+			StageBarePlus: func() (func() error, error) {
+				return nil, nil
+			},
+			StageValuePlus: func(value string) (func() error, error) {
+				return nil, nil
+			},
+		},
+		"allPlayers": {
+			Key:               "allPlayers",
+			Boolean:           true,
+			IO:                false,
+			SupportsBarePlus:  true,
+			SupportsValuePlus: false,
+			Set: func(value string) error {
+				v, err := strconv.ParseBool(value)
+				if err != nil {
+					return err
 				}
-				found := false
-
-				if char == "p" {
-					found = true
-					// Value flag
-					value := ""
-					if j+1 < len(shorts) {
-						// Value is the rest of the short flag
-						value = shorts[j+1:]
-						if strings.HasPrefix(value, "=") {
-							value = value[1:]
-						}
-						j = len(shorts) // break inner loop
-					} else {
-						// Value is the next arg
-						if i+1 < len(args) {
-							value = args[i+1]
-							i++
-						} else {
-							return c.usageError(cmd.UsageMissingFlagValue, char, nil, "flag -%s requires a value", char)
-						}
-					}
-					c.player = append(c.player, value)
+				c.allPlayers = v
+				return nil
+			},
+			StageMinus: func(value string) (func() error, error) {
+				v, err := strconv.ParseBool(value)
+				if err != nil {
+					return nil, err
 				}
-
-				if char == "i" {
-					found = true
-					// Value flag
-					value := ""
-					if j+1 < len(shorts) {
-						// Value is the rest of the short flag
-						value = shorts[j+1:]
-						if strings.HasPrefix(value, "=") {
-							value = value[1:]
-						}
-						j = len(shorts) // break inner loop
-					} else {
-						// Value is the next arg
-						if i+1 < len(args) {
-							value = args[i+1]
-							i++
-						} else {
-							return c.usageError(cmd.UsageMissingFlagValue, char, nil, "flag -%s requires a value", char)
-						}
-					}
-					c.ignorePlayer = append(c.ignorePlayer, value)
+				return func() error {
+					c.allPlayers = v
+					return nil
+				}, nil
+			},
+			StageBarePlus: func() (func() error, error) {
+				v := false
+				return func() error {
+					c.allPlayers = v
+					return nil
+				}, nil
+			},
+			StageValuePlus: func(value string) (func() error, error) {
+				return nil, nil
+			},
+		},
+		"listAll": {
+			Key:               "listAll",
+			Boolean:           true,
+			IO:                false,
+			SupportsBarePlus:  true,
+			SupportsValuePlus: false,
+			Set: func(value string) error {
+				v, err := strconv.ParseBool(value)
+				if err != nil {
+					return err
 				}
-
-				if char == "a" {
-					found = true
-					c.allPlayers = true
+				c.listAll = v
+				return nil
+			},
+			StageMinus: func(value string) (func() error, error) {
+				v, err := strconv.ParseBool(value)
+				if err != nil {
+					return nil, err
 				}
-
-				if char == "l" {
-					found = true
-					c.listAll = true
+				return func() error {
+					c.listAll = v
+					return nil
+				}, nil
+			},
+			StageBarePlus: func() (func() error, error) {
+				v := false
+				return func() error {
+					c.listAll = v
+					return nil
+				}, nil
+			},
+			StageValuePlus: func(value string) (func() error, error) {
+				return nil, nil
+			},
+		},
+		"format": {
+			Key:               "format",
+			Boolean:           false,
+			IO:                false,
+			SupportsBarePlus:  false,
+			SupportsValuePlus: false,
+			Set: func(value string) error {
+				v := value
+				c.format = v
+				return nil
+			},
+			StageMinus: func(value string) (func() error, error) {
+				v := value
+				return func() error {
+					c.format = v
+					return nil
+				}, nil
+			},
+			StageBarePlus: func() (func() error, error) {
+				return nil, nil
+			},
+			StageValuePlus: func(value string) (func() error, error) {
+				return nil, nil
+			},
+		},
+		"follow": {
+			Key:               "follow",
+			Boolean:           true,
+			IO:                false,
+			SupportsBarePlus:  true,
+			SupportsValuePlus: false,
+			Set: func(value string) error {
+				v, err := strconv.ParseBool(value)
+				if err != nil {
+					return err
 				}
-
-				if char == "f" {
-					found = true
-					// Value flag
-					value := ""
-					if j+1 < len(shorts) {
-						// Value is the rest of the short flag
-						value = shorts[j+1:]
-						if strings.HasPrefix(value, "=") {
-							value = value[1:]
-						}
-						j = len(shorts) // break inner loop
-					} else {
-						// Value is the next arg
-						if i+1 < len(args) {
-							value = args[i+1]
-							i++
-						} else {
-							return c.usageError(cmd.UsageMissingFlagValue, char, nil, "flag -%s requires a value", char)
-						}
-					}
-					c.format = value
+				c.follow = v
+				return nil
+			},
+			StageMinus: func(value string) (func() error, error) {
+				v, err := strconv.ParseBool(value)
+				if err != nil {
+					return nil, err
 				}
-
-				if char == "F" {
-					found = true
-					c.follow = true
+				return func() error {
+					c.follow = v
+					return nil
+				}, nil
+			},
+			StageBarePlus: func() (func() error, error) {
+				v := false
+				return func() error {
+					c.follow = v
+					return nil
+				}, nil
+			},
+			StageValuePlus: func(value string) (func() error, error) {
+				return nil, nil
+			},
+		},
+		"copyOutput": {
+			Key:               "copyOutput",
+			Boolean:           true,
+			IO:                false,
+			SupportsBarePlus:  true,
+			SupportsValuePlus: false,
+			Set: func(value string) error {
+				v, err := strconv.ParseBool(value)
+				if err != nil {
+					return err
 				}
-
-				if char == "v" {
-					found = true
-					c.versionFlag = true
+				c.copyOutput = v
+				return nil
+			},
+			StageMinus: func(value string) (func() error, error) {
+				v, err := strconv.ParseBool(value)
+				if err != nil {
+					return nil, err
 				}
-
-				if !found {
-					return c.usageError(cmd.UsageUnknownFlag, char, nil, "unknown flag: -%s", char)
+				return func() error {
+					c.copyOutput = v
+					return nil
+				}, nil
+			},
+			StageBarePlus: func() (func() error, error) {
+				v := false
+				return func() error {
+					c.copyOutput = v
+					return nil
+				}, nil
+			},
+			StageValuePlus: func(value string) (func() error, error) {
+				return nil, nil
+			},
+		},
+		"followInterval": {
+			Key:               "followInterval",
+			Boolean:           false,
+			IO:                false,
+			SupportsBarePlus:  false,
+			SupportsValuePlus: false,
+			Set: func(value string) error {
+				v, err := time.ParseDuration(value)
+				if err != nil {
+					return err
 				}
-			}
-		} else {
-			remainingArgs = append(remainingArgs, args[i:]...)
-			break
-		}
+				c.followInterval = v
+				return nil
+			},
+			StageMinus: func(value string) (func() error, error) {
+				v, err := time.ParseDuration(value)
+				if err != nil {
+					return nil, err
+				}
+				return func() error {
+					c.followInterval = v
+					return nil
+				}, nil
+			},
+			StageBarePlus: func() (func() error, error) {
+				return nil, nil
+			},
+			StageValuePlus: func(value string) (func() error, error) {
+				return nil, nil
+			},
+		},
+		"templateHelp": {
+			Key:               "templateHelp",
+			Boolean:           true,
+			IO:                false,
+			SupportsBarePlus:  true,
+			SupportsValuePlus: false,
+			Set: func(value string) error {
+				v, err := strconv.ParseBool(value)
+				if err != nil {
+					return err
+				}
+				c.templateHelp = v
+				return nil
+			},
+			StageMinus: func(value string) (func() error, error) {
+				v, err := strconv.ParseBool(value)
+				if err != nil {
+					return nil, err
+				}
+				return func() error {
+					c.templateHelp = v
+					return nil
+				}, nil
+			},
+			StageBarePlus: func() (func() error, error) {
+				v := false
+				return func() error {
+					c.templateHelp = v
+					return nil
+				}, nil
+			},
+			StageValuePlus: func(value string) (func() error, error) {
+				return nil, nil
+			},
+		},
+		"v": {
+			Key:               "v",
+			Boolean:           true,
+			IO:                false,
+			SupportsBarePlus:  true,
+			SupportsValuePlus: false,
+			Set: func(value string) error {
+				v, err := strconv.ParseBool(value)
+				if err != nil {
+					return err
+				}
+				c.v = v
+				return nil
+			},
+			StageMinus: func(value string) (func() error, error) {
+				v, err := strconv.ParseBool(value)
+				if err != nil {
+					return nil, err
+				}
+				return func() error {
+					c.v = v
+					return nil
+				}, nil
+			},
+			StageBarePlus: func() (func() error, error) {
+				v := false
+				return func() error {
+					c.v = v
+					return nil
+				}, nil
+			},
+			StageValuePlus: func(value string) (func() error, error) {
+				return nil, nil
+			},
+		},
+		"internalClipboardOwner": {
+			Key:               "internalClipboardOwner",
+			Boolean:           true,
+			IO:                false,
+			SupportsBarePlus:  true,
+			SupportsValuePlus: false,
+			Set: func(value string) error {
+				v, err := strconv.ParseBool(value)
+				if err != nil {
+					return err
+				}
+				c.internalClipboardOwner = v
+				return nil
+			},
+			StageMinus: func(value string) (func() error, error) {
+				v, err := strconv.ParseBool(value)
+				if err != nil {
+					return nil, err
+				}
+				return func() error {
+					c.internalClipboardOwner = v
+					return nil
+				}, nil
+			},
+			StageBarePlus: func() (func() error, error) {
+				v := false
+				return func() error {
+					c.internalClipboardOwner = v
+					return nil
+				}, nil
+			},
+			StageValuePlus: func(value string) (func() error, error) {
+				return nil, nil
+			},
+		},
 	}
+	plusMinusShort := map[string]plusMinusOption{
+		"p": plusMinusOptions["player"],
+		"i": plusMinusOptions["ignorePlayer"],
+		"a": plusMinusOptions["allPlayers"],
+		"l": plusMinusOptions["listAll"],
+		"f": plusMinusOptions["format"],
+		"F": plusMinusOptions["follow"],
+		"v": plusMinusOptions["v"],
+	}
+	plusMinusLong := map[string]plusMinusOption{
+		"player":                   plusMinusOptions["player"],
+		"ignore-player":            plusMinusOptions["ignorePlayer"],
+		"ignorePlayer":             plusMinusOptions["ignorePlayer"],
+		"all-players":              plusMinusOptions["allPlayers"],
+		"allPlayers":               plusMinusOptions["allPlayers"],
+		"list-all":                 plusMinusOptions["listAll"],
+		"listAll":                  plusMinusOptions["listAll"],
+		"format":                   plusMinusOptions["format"],
+		"follow":                   plusMinusOptions["follow"],
+		"copy":                     plusMinusOptions["copyOutput"],
+		"copyOutput":               plusMinusOptions["copyOutput"],
+		"follow-interval":          plusMinusOptions["followInterval"],
+		"followInterval":           plusMinusOptions["followInterval"],
+		"template-help":            plusMinusOptions["templateHelp"],
+		"templateHelp":             plusMinusOptions["templateHelp"],
+		"internal-clipboard-owner": plusMinusOptions["internalClipboardOwner"],
+		"internalClipboardOwner":   plusMinusOptions["internalClipboardOwner"],
+	}
+	_ = plusMinusOptions
+	subcmdMap := make(map[string]bool)
+	for name := range c.Commands {
+		subcmdMap[name] = true
+	}
+	remainingArgs, seenFlags, commitFlags, dashDashSeen, pmSpecial, err := parsePlusMinus(args, c.commandPath(), plusMinusShort, plusMinusLong, subcmdMap)
+	if err != nil {
+		return err
+	}
+	if pmSpecial == "help" || pmSpecial == "usage" {
+		c.Usage()
+		return nil
+	}
+	if pmSpecial == "version" {
+		fmt.Fprintf(c.outputStdout(), "Version: %s\nCommit: %s\nDate: %s\n", c.Version, c.Commit, c.Date)
+		return nil
+	}
+	c.plusMinusCommit = commitFlags
+	c.seenFlags = seenFlags
 
 	isHelpRequest := !dashDashSeen && len(remainingArgs) > 0 && (remainingArgs[0] == "help" || remainingArgs[0] == "usage" || remainingArgs[0] == "version")
 	if !isHelpRequest && !dashDashSeen {
@@ -690,7 +849,6 @@ func (c *RootCmd) Execute(args []string) (err error) {
 			}
 		}
 	}
-
 	if !dashDashSeen && len(remainingArgs) > 0 {
 		if cmd, ok := c.Commands[remainingArgs[0]]; ok {
 			return cmd().Execute(remainingArgs[1:])
@@ -702,6 +860,9 @@ func (c *RootCmd) Execute(args []string) (err error) {
 	if isHelpRequest && len(remainingArgs) > 0 {
 		c.Usage()
 		return nil
+	}
+	if err := c.commitAll(); err != nil {
+		return err
 	}
 	if c.CommandAction != nil {
 		if err := c.CommandAction(c); err != nil {

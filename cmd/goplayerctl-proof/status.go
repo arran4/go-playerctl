@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/arran4/go-playerctl/cmd"
 	"github.com/arran4/go-playerctl/internal/cliproof"
@@ -28,6 +29,9 @@ type Status struct {
 }
 
 func (c *Status) commitAll() error {
+	if err := c.RootCmd.commitAll(); err != nil {
+		return err
+	}
 	if c.plusMinusCommit != nil {
 		fn := c.plusMinusCommit
 		c.plusMinusCommit = nil
@@ -297,12 +301,18 @@ func (c *Status) Execute(args []string) (err error) {
 			SupportsBarePlus:  false,
 			SupportsValuePlus: false,
 			Set: func(value string) error {
-				v := value
+				v, err := time.ParseDuration(value)
+				if err != nil {
+					return err
+				}
 				c.followInterval = v
 				return nil
 			},
 			StageMinus: func(value string) (func() error, error) {
-				v := value
+				v, err := time.ParseDuration(value)
+				if err != nil {
+					return nil, err
+				}
 				return func() error {
 					c.followInterval = v
 					return nil
@@ -350,8 +360,8 @@ func (c *Status) Execute(args []string) (err error) {
 				return nil, nil
 			},
 		},
-		"versionFlag": {
-			Key:               "versionFlag",
+		"v": {
+			Key:               "v",
 			Boolean:           true,
 			IO:                false,
 			SupportsBarePlus:  true,
@@ -361,7 +371,7 @@ func (c *Status) Execute(args []string) (err error) {
 				if err != nil {
 					return err
 				}
-				c.versionFlag = v
+				c.v = v
 				return nil
 			},
 			StageMinus: func(value string) (func() error, error) {
@@ -370,14 +380,14 @@ func (c *Status) Execute(args []string) (err error) {
 					return nil, err
 				}
 				return func() error {
-					c.versionFlag = v
+					c.v = v
 					return nil
 				}, nil
 			},
 			StageBarePlus: func() (func() error, error) {
 				v := false
 				return func() error {
-					c.versionFlag = v
+					c.v = v
 					return nil
 				}, nil
 			},
@@ -428,7 +438,7 @@ func (c *Status) Execute(args []string) (err error) {
 		"l": plusMinusOptions["listAll"],
 		"f": plusMinusOptions["format"],
 		"F": plusMinusOptions["follow"],
-		"v": plusMinusOptions["versionFlag"],
+		"v": plusMinusOptions["v"],
 	}
 	plusMinusLong := map[string]plusMinusOption{
 		"player":                   plusMinusOptions["player"],
@@ -446,8 +456,6 @@ func (c *Status) Execute(args []string) (err error) {
 		"followInterval":           plusMinusOptions["followInterval"],
 		"template-help":            plusMinusOptions["templateHelp"],
 		"templateHelp":             plusMinusOptions["templateHelp"],
-		"version":                  plusMinusOptions["versionFlag"],
-		"versionFlag":              plusMinusOptions["versionFlag"],
 		"internal-clipboard-owner": plusMinusOptions["internalClipboardOwner"],
 		"internalClipboardOwner":   plusMinusOptions["internalClipboardOwner"],
 	}
@@ -497,15 +505,6 @@ func (c *Status) Execute(args []string) (err error) {
 		return err
 	}
 
-	{
-		dep1, depErr1 := c.ProvideOptions()
-		if depErr1 != nil {
-			return depErr1
-		}
-		if err := cliproof.RejectFollowAndCopy(c.Runtime, dep1); err != nil {
-			return err
-		}
-	}
 	{
 		v, err := c.ProvideOptions()
 		if err != nil {

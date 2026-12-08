@@ -66,21 +66,18 @@ type SelectedPlayers struct {
 	Instances []string
 }
 
-// ProvideOptions builds Options from root flags and validates --follow-interval.
-func ProvideOptions(rt *Runtime, player []string, ignorePlayer []string, allPlayers bool, format string, follow bool, followInterval string, copyOutput bool) (*Options, error) {
-	dur := time.Second
-	if followInterval != "" {
-		var err error
-		dur, err = time.ParseDuration(followInterval)
-		if err != nil {
-			return nil, &cmd.UsageError{
-				CommandPath: "goplayerctl-proof",
-				Flag:        "follow-interval",
-				Kind:        cmd.UsageInvalidValue,
-				Err:         err,
-				Message:     fmt.Sprintf("invalid value %q for flag -follow-interval: %v", followInterval, err),
-			}
-		}
+// ProvideOptions builds Options from root flags and validates root-only constraints.
+func ProvideOptions(rt *Runtime, player []string, ignorePlayer []string, allPlayers bool, format string, follow bool, followInterval time.Duration, copyOutput bool, v bool) (*Options, error) {
+	if v {
+		fmt.Fprintln(rt.out(), "Version: dev\nCommit: none\nDate: unknown")
+		return nil, &cmd.ErrExitCode{Code: 0}
+	}
+	if follow && copyOutput {
+		fmt.Fprintln(rt.errOut(), "error: --follow and --copy cannot be used together")
+		return nil, &cmd.ErrExitCode{Code: 2}
+	}
+	if followInterval <= 0 {
+		followInterval = time.Second
 	}
 	return &Options{
 		Runtime:        rt,
@@ -89,7 +86,7 @@ func ProvideOptions(rt *Runtime, player []string, ignorePlayer []string, allPlay
 		AllPlayers:     allPlayers,
 		Format:         format,
 		Follow:         follow,
-		FollowInterval: dur,
+		FollowInterval: followInterval,
 		Copy:           copyOutput,
 	}, nil
 }
@@ -131,35 +128,7 @@ func ProvideSelectedPlayers(rt *Runtime, opts *Options) (*SelectedPlayers, error
 	return nil, &cmd.ErrExitCode{Code: 2}
 }
 
-// RejectFollowAndCopy enforces incompatibility between --follow and --copy.
-func RejectFollowAndCopy(rt *Runtime, opts *Options) error {
-	if opts.Follow && opts.Copy {
-		fmt.Fprintln(rt.errOut(), "error: --follow and --copy cannot be used together")
-		return &cmd.ErrExitCode{Code: 2}
-	}
-	return nil
-}
-
-// RejectFollow rejects --follow on non-follow commands.
-func RejectFollow(rt *Runtime, opts *Options) error {
-	if opts.Follow {
-		fmt.Fprintln(rt.errOut(), "--follow is only supported for status, metadata, format, album, artist, title, and track")
-		return &cmd.ErrExitCode{Code: 2}
-	}
-	return nil
-}
-
-// RejectCopyDaemon rejects --copy on daemon.
-func RejectCopyDaemon(rt *Runtime, opts *Options) error {
-	if opts.Copy {
-		fmt.Fprintln(rt.errOut(), "error: --copy is not supported for daemon")
-		return &cmd.ErrExitCode{Code: 2}
-	}
-	return nil
-}
-
-// Root is a subcommand `goplayerctl-proof` -- Proof CLI for go-subcommand v0.0.34.
-// CLI-Parser: gnu
+// Root is a subcommand `goplayerctl-proof` -- Proof CLI for go-subcommand v0.0.35.
 // Requires: ProvideOptions, ProvideSelectedPlayers
 //
 // Flags:
@@ -171,9 +140,9 @@ func RejectCopyDaemon(rt *Runtime, opts *Options) error {
 //	format: -f --format Output format template
 //	follow: -F --follow Follow output updates
 //	copyOutput: --copy Copy output to clipboard
-//	followInterval: --follow-interval (default: "1s") Follow polling interval
+//	followInterval: --follow-interval (default: 1s) Follow polling interval
 //	templateHelp: --template-help Print template help and exit
-//	versionFlag: -v --version Print version information and exit
+//	v: -v Print version information and exit
 //	internalClipboardOwner: --internal-clipboard-owner Internal clipboard owner mode
 //	Runtime: (root context) Invocation runtime
 func Root(
@@ -184,29 +153,18 @@ func Root(
 	format string,
 	follow bool,
 	copyOutput bool,
-	followInterval string,
+	followInterval time.Duration,
 	templateHelp bool,
-	versionFlag bool,
+	v bool,
 	internalClipboardOwner bool,
 	Runtime *Runtime,
 ) error {
-	if followInterval != "" {
-		if _, err := time.ParseDuration(followInterval); err != nil {
-			return &cmd.UsageError{
-				CommandPath: "goplayerctl-proof",
-				Flag:        "follow-interval",
-				Kind:        cmd.UsageInvalidValue,
-				Err:         err,
-				Message:     fmt.Sprintf("invalid value %q for flag -follow-interval: %v", followInterval, err),
-			}
-		}
-	}
 	if internalClipboardOwner {
 		fmt.Fprintln(Runtime.out(), "clipboard-owner:started")
 		return nil
 	}
-	if versionFlag {
-		fmt.Fprintln(Runtime.out(), "goplayerctl-proof dev (commit: none, date: unknown)")
+	if v {
+		fmt.Fprintln(Runtime.out(), "Version: dev\nCommit: none\nDate: unknown")
 		return nil
 	}
 	if templateHelp {
@@ -220,13 +178,10 @@ func Root(
 		fmt.Fprintln(Runtime.out(), "mock")
 		return nil
 	}
-	fmt.Fprintln(Runtime.errOut(), "Usage: goplayerctl-proof [OPTION...] COMMAND")
-	return &cmd.ErrExitCode{Code: 2}
+	return cmd.ErrPrintHelp
 }
 
 // Status is a subcommand `goplayerctl-proof status` -- Get playback status.
-// CLI-Parser: plus-minus
-// Requires: RejectFollowAndCopy
 func Status(opts *Options, sel func() (*SelectedPlayers, error)) error {
 	players, err := sel()
 	if err != nil {
@@ -243,8 +198,6 @@ func Status(opts *Options, sel func() (*SelectedPlayers, error)) error {
 }
 
 // Metadata is a subcommand `goplayerctl-proof metadata` -- Query metadata.
-// CLI-Parser: plus-minus
-// Requires: RejectFollowAndCopy
 //
 // Flags:
 //
@@ -261,9 +214,11 @@ func Metadata(key string, opts *Options, sel func() (*SelectedPlayers, error)) e
 }
 
 // Play is a subcommand `goplayerctl-proof play` -- Command player to play.
-// CLI-Parser: plus-minus
-// Requires: RejectFollowAndCopy, RejectFollow
 func Play(opts *Options, sel func() (*SelectedPlayers, error)) error {
+	if opts.Follow {
+		fmt.Fprintln(opts.errOut(), "--follow is only supported for status, metadata, format, album, artist, title, and track")
+		return &cmd.ErrExitCode{Code: 2}
+	}
 	players, err := sel()
 	if err != nil {
 		return err
@@ -302,13 +257,15 @@ func validateVolumeOperand(args []string) (string, error) {
 }
 
 // Volume is a subcommand `goplayerctl-proof volume` -- Print or set volume.
-// CLI-Parser: plus-minus
-// Requires: RejectFollowAndCopy, RejectFollow
 //
 // Flags:
 //
 //	args: (unmatched) Optional volume level or signed offset
 func Volume(args []string, opts *Options, sel func() (*SelectedPlayers, error)) error {
+	if opts.Follow {
+		fmt.Fprintln(opts.errOut(), "--follow is only supported for status, metadata, format, album, artist, title, and track")
+		return &cmd.ErrExitCode{Code: 2}
+	}
 	// Validate operand BEFORE lazily resolving SelectedPlayers so invalid flags never touch D-Bus.
 	val, err := validateVolumeOperand(args)
 	if err != nil {
@@ -333,18 +290,15 @@ func Volume(args []string, opts *Options, sel func() (*SelectedPlayers, error)) 
 }
 
 // Daemon is a subcommand `goplayerctl-proof daemon` -- Run playerctld daemon.
-// CLI-Parser: gnu
-// Requires: RejectCopyDaemon
 //
 // Flags:
 //
 //	once: --once Refresh once and exit
 //	refreshInterval: --refresh-interval (default: 2s) Refresh interval
-//	versionFlag: -v --version Print version
-func Daemon(once bool, refreshInterval time.Duration, versionFlag bool, opts *Options) error {
-	if versionFlag {
-		fmt.Fprintln(opts.out(), "goplayerctl-proof dev (commit: none, date: unknown)")
-		return nil
+func Daemon(once bool, refreshInterval time.Duration, opts *Options) error {
+	if opts.Copy {
+		fmt.Fprintln(opts.errOut(), "error: --copy is not supported for daemon")
+		return &cmd.ErrExitCode{Code: 2}
 	}
 	fmt.Fprintf(opts.out(), "daemon once=%v interval=%s\n", once, refreshInterval)
 	return nil

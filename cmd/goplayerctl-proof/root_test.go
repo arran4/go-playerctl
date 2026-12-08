@@ -4,6 +4,7 @@ package main
 
 import (
 	"testing"
+	"time"
 )
 
 func TestRoot_Execute(t *testing.T) {
@@ -30,9 +31,9 @@ func TestRoot_Execute(t *testing.T) {
 	args = append(args, "--follow")
 	args = append(args, "--copy")
 	args = append(args, "--follow-interval")
-	args = append(args, "test")
+	args = append(args, "1s")
 	args = append(args, "--template-help")
-	args = append(args, "--version")
+	args = append(args, "-v")
 	args = append(args, "--internal-clipboard-owner")
 
 	err = cmd.Execute(args)
@@ -58,14 +59,14 @@ func TestRoot_Execute(t *testing.T) {
 	if cmd.copyOutput != true {
 		t.Errorf("Expected copyOutput to be true, got '%v'", cmd.copyOutput)
 	}
-	if cmd.followInterval != "test" {
-		t.Errorf("Expected followInterval to be 'test', got '%v'", cmd.followInterval)
+	if cmd.followInterval != 1*time.Second {
+		t.Errorf("Expected followInterval to be 1s, got '%v'", cmd.followInterval)
 	}
 	if cmd.templateHelp != true {
 		t.Errorf("Expected templateHelp to be true, got '%v'", cmd.templateHelp)
 	}
-	if cmd.versionFlag != true {
-		t.Errorf("Expected versionFlag to be true, got '%v'", cmd.versionFlag)
+	if cmd.v != true {
+		t.Errorf("Expected v to be true, got '%v'", cmd.v)
 	}
 	if cmd.internalClipboardOwner != true {
 		t.Errorf("Expected internalClipboardOwner to be true, got '%v'", cmd.internalClipboardOwner)

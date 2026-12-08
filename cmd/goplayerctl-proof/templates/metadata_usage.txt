@@ -6,20 +6,20 @@ Query metadata.
 
 
 `goplayerctl-proof` Flags:
-    {{formatFlagRow 30 17 "--player, -p []string" "" "Target player instances"}}
-    {{formatFlagRow 30 17 "--ignore-player, -i []string" "" "Player instances to ignore"}}
-    {{formatFlagRow 30 17 "--all-players, -a" "" "Target all available players"}}
-    {{formatFlagRow 30 17 "--list-all, -l" "" "List available players"}}
-    {{formatFlagRow 30 17 "--format, -f string" "" "Output format template"}}
-    {{formatFlagRow 30 17 "--follow, -F" "" "Follow output updates"}}
-    {{formatFlagRow 30 17 "--copy" "" "Copy output to clipboard"}}
-    {{formatFlagRow 30 17 "--follow-interval string" "(default: \"1s\")" "Follow polling interval"}}
-    {{formatFlagRow 30 17 "--template-help" "" "Print template help and exit"}}
-    {{formatFlagRow 30 17 "--version, -v" "" "Print version information and exit"}}
-    {{formatFlagRow 30 17 "--internal-clipboard-owner" "" "Internal clipboard owner mode"}}
+    {{formatFlagRow 33 15 "--player, -p []string" "" "Target player instances"}}
+    {{formatFlagRow 33 15 "--ignore-player, -i []string" "" "Player instances to ignore"}}
+    {{formatFlagRow 33 15 "--all-players, -a" "" "Target all available players"}}
+    {{formatFlagRow 33 15 "--list-all, -l" "" "List available players"}}
+    {{formatFlagRow 33 15 "--format, -f string" "" "Output format template"}}
+    {{formatFlagRow 33 15 "--follow, -F" "" "Follow output updates"}}
+    {{formatFlagRow 33 15 "--copy" "" "Copy output to clipboard"}}
+    {{formatFlagRow 33 15 "--follow-interval time.Duration" "(default: 1s)" "Follow polling interval"}}
+    {{formatFlagRow 33 15 "--template-help" "" "Print template help and exit"}}
+    {{formatFlagRow 33 15 "-v" "" "Print version information and exit"}}
+    {{formatFlagRow 33 15 "--internal-clipboard-owner" "" "Internal clipboard owner mode"}}
 
 `metadata` Flags:
-    {{formatFlagRow 30 17 "-h, --help" "" "Print this help message"}}
+    {{formatFlagRow 33 15 "-h, --help" "" "Print this help message"}}
 
 Short boolean toggles: -x enables, +x disables; --name is one long option.
 
