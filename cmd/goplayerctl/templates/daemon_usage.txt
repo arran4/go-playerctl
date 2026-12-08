@@ -13,19 +13,20 @@ Run the playerctld active-player daemon.
     {{formatFlagRow 34 20 "--format, -f string" "" "A format string for printing properties and metadata"}}
     {{formatFlagRow 34 20 "--follow, -F" "" "Block and append lines to output when status or metadata changes"}}
     {{formatFlagRow 34 20 "--copy" "" "Copy the command's rendered stdout to the system clipboard"}}
-    {{formatFlagRow 34 20 "--follow-interval string" "(default: \"1s\")" "Polling interval for follow mode"}}
+    {{formatFlagRow 34 20 "--follow-interval time.Duration" "(default: 1s)" "Polling interval for follow mode"}}
     {{formatFlagRow 34 20 "--indent string" "" "Indent string for JSON output (e.g. ' ' or '\\t')"}}
     {{formatFlagRow 34 20 "--json" "" "Output in JSON format (e.g. for dump)"}}
     {{formatFlagRow 34 20 "--tui-scheme string" "(default: \"arrow\")" "Select TUI keybinding scheme (arrow, vim, winamp, emacs)"}}
     {{formatFlagRow 34 20 "--template-help" "" "Print detailed help for format templates and exit"}}
-    {{formatFlagRow 34 20 "--version, -v" "" "Print version information and exit"}}
+    {{formatFlagRow 34 20 "-v" "" "Print version information and exit"}}
     {{formatFlagRow 34 20 "--internal-clipboard-owner" "" "Internal clipboard owner mode"}}
 
 `daemon` Flags:
     {{formatFlagRow 34 20 "--once" "" "Refresh players once and print order"}}
     {{formatFlagRow 34 20 "--refresh-interval time.Duration" "(default: 2s)" "Refresh interval"}}
-    {{formatFlagRow 34 20 "--version, -v" "" "Print version"}}
     {{formatFlagRow 34 20 "-h, --help" "" "Print this help message"}}
+
+Short boolean toggles: -x enables, +x disables; --name is one long option.
 
 Positional Arguments:
     {{formatHelpRow 10 "[extra...]" "Optional legacy '--'-escaped daemon flags"}}

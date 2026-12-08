@@ -4,10 +4,10 @@ package main
 
 import (
 	"testing"
+	"time"
 )
 
 func TestRoot_Execute(t *testing.T) {
-	t.Skip("provider, initializer or guard dependencies require an application fixture")
 	cmd, err := NewRoot("test", "", "", "")
 	if err != nil {
 		t.Fatalf("Failed to create root command: %v", err)
@@ -31,14 +31,14 @@ func TestRoot_Execute(t *testing.T) {
 	args = append(args, "--follow")
 	args = append(args, "--copy")
 	args = append(args, "--follow-interval")
-	args = append(args, "test")
+	args = append(args, "1s")
 	args = append(args, "--indent")
 	args = append(args, "test")
 	args = append(args, "--json")
 	args = append(args, "--tui-scheme")
 	args = append(args, "test")
 	args = append(args, "--template-help")
-	args = append(args, "--version")
+	args = append(args, "-v")
 	args = append(args, "--internal-clipboard-owner")
 
 	err = cmd.Execute(args)
@@ -64,8 +64,8 @@ func TestRoot_Execute(t *testing.T) {
 	if cmd.copyFlag != true {
 		t.Errorf("Expected copyFlag to be true, got '%v'", cmd.copyFlag)
 	}
-	if cmd.followInterval != "test" {
-		t.Errorf("Expected followInterval to be 'test', got '%v'", cmd.followInterval)
+	if cmd.followInterval != 1*time.Second {
+		t.Errorf("Expected followInterval to be 1s, got '%v'", cmd.followInterval)
 	}
 	if cmd.indent != "test" {
 		t.Errorf("Expected indent to be 'test', got '%v'", cmd.indent)
@@ -79,8 +79,8 @@ func TestRoot_Execute(t *testing.T) {
 	if cmd.templateHelp != true {
 		t.Errorf("Expected templateHelp to be true, got '%v'", cmd.templateHelp)
 	}
-	if cmd.versionFlag != true {
-		t.Errorf("Expected versionFlag to be true, got '%v'", cmd.versionFlag)
+	if cmd.v != true {
+		t.Errorf("Expected v to be true, got '%v'", cmd.v)
 	}
 	if cmd.internalClipboardOwner != true {
 		t.Errorf("Expected internalClipboardOwner to be true, got '%v'", cmd.internalClipboardOwner)

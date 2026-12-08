@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,19 +20,12 @@ import (
 var templateHelp string
 
 func programName() string {
-	progName := "goplayerctl"
 	if len(os.Args) > 0 {
-		progName = os.Args[0]
-		if idx := strings.LastIndexByte(progName, '/'); idx >= 0 {
-			progName = progName[idx+1:]
-		} else if idx := strings.LastIndexByte(progName, '\\'); idx >= 0 {
-			progName = progName[idx+1:]
+		if base := filepath.Base(os.Args[0]); base != "" && base != "." && !strings.Contains(base, "test") {
+			return base
 		}
 	}
-	if strings.Contains(progName, "test") {
-		progName = "goplayerctl"
-	}
-	return progName
+	return "goplayerctl"
 }
 
 func printTemplateHelp(stdout io.Writer) {
@@ -62,6 +56,9 @@ func executeWithCopy(opts *Options, fn func(rendered io.Writer) int) error {
 }
 
 func runPlayerAction(command string, opts *Options, sel func() (*SelectedPlayers, error), args ...string) error {
+	if err := rejectFollow(opts); err != nil {
+		return err
+	}
 	players, err := sel()
 	if err != nil {
 		return err

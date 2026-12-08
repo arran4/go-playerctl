@@ -41,6 +41,11 @@ func currentBuildInfo() (string, string, string) {
 	return buildVersion, buildCommit, buildDate
 }
 
+func printVersion(w io.Writer) {
+	v, c, d := currentBuildInfo()
+	fmt.Fprintf(w, "Version: %s\nCommit: %s\nDate: %s\n", v, c, d)
+}
+
 // FollowExecutor executes one follow polling cycle and controls loop continuation.
 type FollowExecutor interface {
 	Query(cmd, instance string, opts CLIOptions) (string, error)
@@ -140,25 +145,23 @@ func ProvideOptions(
 	allPlayers bool,
 	format string,
 	follow bool,
-	followInterval string,
+	followInterval time.Duration,
 	indent string,
 	tuiScheme string,
 	jsonFlag bool,
 	copyFlag bool,
+	v bool,
 ) (*Options, error) {
-	tick := time.Second
-	if followInterval != "" {
-		var err error
-		tick, err = time.ParseDuration(followInterval)
-		if err != nil {
-			return nil, &cmd.UsageError{
-				CommandPath: "goplayerctl",
-				Flag:        "follow-interval",
-				Kind:        cmd.UsageInvalidValue,
-				Err:         err,
-				Message:     fmt.Sprintf("invalid value %q for flag -follow-interval: %v", followInterval, err),
-			}
-		}
+	if v {
+		printVersion(rt.out())
+		return nil, &cmd.ErrExitCode{Code: 0}
+	}
+	if follow && copyFlag {
+		fmt.Fprintln(rt.errOut(), "error: --follow and --copy cannot be used together")
+		return nil, &cmd.ErrExitCode{Code: 2}
+	}
+	if followInterval <= 0 {
+		followInterval = time.Second
 	}
 	if tuiScheme == "" {
 		tuiScheme = "arrow"
@@ -170,7 +173,7 @@ func ProvideOptions(
 		CLI: CLIOptions{
 			Format:     format,
 			Follow:     follow,
-			FollowTick: tick,
+			FollowTick: followInterval,
 			AllPlayers: allPlayers,
 			Indent:     indent,
 			TUIScheme:  tuiScheme,
@@ -178,35 +181,6 @@ func ProvideOptions(
 			CopyFlag:   copyFlag,
 		},
 	}, nil
-}
-
-// HandleEarlyRootFlags handles root-level short-circuit flags before subcommand guards and player discovery.
-func HandleEarlyRootFlags(opts *Options, internalClipboardOwner bool, versionFlag bool, templateHelp bool, listAll bool) error {
-	if internalClipboardOwner {
-		code := runClipboardOwnerFromRuntime(opts.Runtime)
-		return &cmd.ErrExitCode{Code: code}
-	}
-	if versionFlag {
-		v, c, d := currentBuildInfo()
-		fmt.Fprintf(opts.out(), "goplayerctl %s (commit: %s, date: %s)\n", v, c, d)
-		return &cmd.ErrExitCode{Code: 0}
-	}
-	if templateHelp {
-		printTemplateHelp(opts.out())
-		return &cmd.ErrExitCode{Code: 0}
-	}
-	if listAll {
-		manager, err := NewPlayerManager(playerctl.SourceNone)
-		if err != nil {
-			fmt.Fprintf(opts.errOut(), "failed to list players: %v\n", err)
-			return &cmd.ErrExitCode{Code: 1}
-		}
-		for _, name := range manager.PlayerNames() {
-			fmt.Fprintln(opts.out(), name.Instance)
-		}
-		return &cmd.ErrExitCode{Code: 0}
-	}
-	return nil
 }
 
 func resolvePlayers(opts *Options, keepAllRanked bool) ([]string, error) {
@@ -236,17 +210,7 @@ func ProvideRankedPlayers(opts *Options) (*RankedPlayers, error) {
 	return &RankedPlayers{Instances: instances}, nil
 }
 
-// RejectFollowAndCopy forbids combining --follow and --copy.
-func RejectFollowAndCopy(opts *Options) error {
-	if opts.CLI.Follow && opts.CLI.CopyFlag {
-		fmt.Fprintln(opts.errOut(), "error: --follow and --copy cannot be used together")
-		return &cmd.ErrExitCode{Code: 2}
-	}
-	return nil
-}
-
-// RejectFollow forbids --follow on commands that do not support follow mode.
-func RejectFollow(opts *Options) error {
+func rejectFollow(opts *Options) error {
 	if opts.CLI.Follow {
 		fmt.Fprintln(opts.errOut(), "--follow is only supported for status, metadata, format, album, artist, title, and track")
 		return &cmd.ErrExitCode{Code: 2}
@@ -254,28 +218,12 @@ func RejectFollow(opts *Options) error {
 	return nil
 }
 
-// RejectCopyDaemon forbids --copy on daemon.
-func RejectCopyDaemon(opts *Options) error {
-	if opts.CLI.CopyFlag {
-		fmt.Fprintln(opts.errOut(), "error: --copy is not supported for daemon")
-		return &cmd.ErrExitCode{Code: 2}
+func rejectNonFinite(opts *Options, command string) error {
+	if err := rejectFollow(opts); err != nil {
+		return err
 	}
-	return nil
-}
-
-// RejectCopyMock forbids --copy on mock.
-func RejectCopyMock(opts *Options) error {
 	if opts.CLI.CopyFlag {
-		fmt.Fprintln(opts.errOut(), "error: --copy is not supported for mock")
-		return &cmd.ErrExitCode{Code: 2}
-	}
-	return nil
-}
-
-// RejectCopyTUI forbids --copy on tui.
-func RejectCopyTUI(opts *Options) error {
-	if opts.CLI.CopyFlag {
-		fmt.Fprintln(opts.errOut(), "error: --copy is not supported for tui")
+		fmt.Fprintf(opts.errOut(), "error: --copy is not supported for %s\n", command)
 		return &cmd.ErrExitCode{Code: 2}
 	}
 	return nil
