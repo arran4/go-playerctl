@@ -197,14 +197,15 @@ func (d *DaemonState) ActivePlayer() (string, int64, *dbus.Error) {
 	return d.active, d.lastActivityUnix, nil
 }
 
-func parseLegacyDaemonFlags(extra []string, once bool, refreshInterval time.Duration, versionFlag bool, stderr io.Writer) (bool, time.Duration, bool, error) {
+func parseLegacyDaemonFlags(extra []string, once bool, refreshInterval time.Duration, stderr io.Writer) (bool, time.Duration, bool, error) {
 	if len(extra) == 0 {
-		return once, refreshInterval, versionFlag, nil
+		return once, refreshInterval, false, nil
 	}
+	var versionFlag bool
 	fs := flag.NewFlagSet("playerctld", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.BoolVar(&versionFlag, "version", versionFlag, "print version")
-	fs.BoolVar(&versionFlag, "v", versionFlag, "print version")
+	fs.BoolVar(&versionFlag, "version", false, "print version")
+	fs.BoolVar(&versionFlag, "v", false, "print version")
 	fs.BoolVar(&once, "once", once, "refresh players once and print order")
 	fs.DurationVar(&refreshInterval, "refresh-interval", refreshInterval, "refresh interval")
 	if err := fs.Parse(extra); err != nil {

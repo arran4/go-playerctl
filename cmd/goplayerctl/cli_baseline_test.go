@@ -507,28 +507,31 @@ func TestBaselineParsingHelpErrorsAndNoExtraDBus(t *testing.T) {
 		wantStdout string
 		wantStderr string
 	}{
-		{"bare", nil, 2, "", "Usage: goplayerctl"},
-		// Upstream go-subcommand #479: -h/--help exits 0 and help writes to stderr; ErrUsage exits 1; version subcommand uses "Version: ...".
+		// Generated help/usage/version defaults (#479): bare, -h/--help, and help exit 0 with usage on stderr;
+		// ErrUsage exits 1; all version forms output consistent "Version: ...".
+		{"bare", nil, 0, "", "Usage: goplayerctl"},
 		{"-h", []string{"-h"}, 0, "", "Usage: goplayerctl"},
 		{"--help", []string{"--help"}, 0, "", "Usage: goplayerctl"},
 		{"help", []string{"help"}, 0, "", "Usage: goplayerctl"},
 		{"help status", []string{"help", "status"}, 0, "", "Usage: goplayerctl [flags...] status"},
 		{"status -h", []string{"status", "-h"}, 0, "", "Usage: goplayerctl [flags...] status"},
 		{"status --help", []string{"status", "--help"}, 0, "", "Usage: goplayerctl [flags...] status"},
-		{"-v", []string{"-v"}, 0, "goplayerctl ", ""},
-		{"--version", []string{"--version"}, 0, "goplayerctl ", ""},
+		{"-v", []string{"-v"}, 0, "Version: ", ""},
+		{"--version", []string{"--version"}, 0, "Version: ", ""},
 		{"version", []string{"version"}, 0, "Version: ", ""},
-		// Upstream go-subcommand #479: plus-minus hardcodes `--version` special token to print "Version: ...".
 		{"status --version", []string{"status", "--version"}, 0, "Version: ", ""},
-		{"status -v", []string{"status", "-v"}, 0, "goplayerctl ", ""},
-		{"--version status", []string{"--version", "status"}, 0, "goplayerctl ", ""},
-		{"daemon --version", []string{"daemon", "--version"}, 0, "goplayerctl ", ""},
-		{"--version daemon", []string{"--version", "daemon"}, 0, "goplayerctl ", ""},
-		{"daemon -- --version", []string{"daemon", "--", "--version"}, 0, "goplayerctl ", ""},
+		{"status -v", []string{"status", "-v"}, 0, "Version: ", ""},
+		{"--version status", []string{"--version", "status"}, 0, "Version: ", ""},
+		{"-v status", []string{"-v", "status"}, 0, "Version: ", ""},
+		{"daemon --version", []string{"daemon", "--version"}, 0, "Version: ", ""},
+		{"daemon -v", []string{"daemon", "-v"}, 0, "Version: ", ""},
+		{"--version daemon", []string{"--version", "daemon"}, 0, "Version: ", ""},
+		{"daemon -- --version", []string{"daemon", "--", "--version"}, 0, "Version: ", ""},
 		{"daemon -- --bogus", []string{"daemon", "--", "--bogus"}, 2, "", "flag provided but not defined"},
-		{"--copy daemon --version", []string{"--copy", "daemon", "--version"}, 2, "", "--copy is not supported for daemon"},
+		{"daemon --copy", []string{"daemon", "--copy"}, 2, "", "--copy is not supported for daemon"},
+		{"--copy daemon", []string{"--copy", "daemon"}, 2, "", "--copy is not supported for daemon"},
+		{"daemon --follow", []string{"daemon", "--follow"}, 2, "", "--follow is only supported"},
 		{"--template-help", []string{"--template-help"}, 0, "Available Variables:", ""},
-		{"--template-help status", []string{"--template-help", "status"}, 0, "Available Variables:", ""},
 		{"unknown cmd", []string{"nope"}, 1, "", "unknown command: nope"},
 		{"unknown flag", []string{"--bogus"}, 1, "", "unknown flag"},
 		{"malformed interval", []string{"--follow-interval", "notaduration", "status"}, 1, "", "invalid value"},

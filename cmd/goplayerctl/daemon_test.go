@@ -9,7 +9,7 @@ import (
 )
 
 func TestDaemon_Execute(t *testing.T) {
-	t.Skip("provider, initializer or guard dependencies require an application fixture")
+	t.Skip("provider dependencies require an application fixture")
 
 	parent := &RootCmd{
 		FlagSet:  flag.NewFlagSet("root", flag.ContinueOnError),
@@ -27,7 +27,6 @@ func TestDaemon_Execute(t *testing.T) {
 	args = append(args, "--once")
 	args = append(args, "--refresh-interval")
 	args = append(args, "1s")
-	args = append(args, "--version")
 
 	err := cmd.Execute(args)
 	if err != nil {
@@ -43,9 +42,6 @@ func TestDaemon_Execute(t *testing.T) {
 	}
 	if cmd.refreshInterval != 1*time.Second {
 		t.Errorf("Expected refreshInterval to be 1s, got '%v'", cmd.refreshInterval)
-	}
-	if cmd.daemonVersionFlag != true {
-		t.Errorf("Expected daemonVersionFlag to be true, got '%v'", cmd.daemonVersionFlag)
 	}
 }
 

@@ -14,7 +14,7 @@ func TestRunValidationAndVersion(t *testing.T) {
 	var out, errOut bytes.Buffer
 
 	code := run([]string{"--version"}, &out, &errOut)
-	if code != 0 || !strings.Contains(out.String(), "goplayerctl") {
+	if code != 0 || !strings.Contains(out.String(), "Version: ") {
 		t.Fatalf("version failed: code=%d out=%q err=%q", code, out.String(), errOut.String())
 	}
 	out.Reset()

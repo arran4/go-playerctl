@@ -57,31 +57,67 @@ func runCLI(t *testing.T, extraEnv []string, args ...string) (string, string, in
 }
 
 func TestPlayerctlVersionCommandIntegration(t *testing.T) {
+	noBusEnv := []string{"DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/dbus"}
 	for _, args := range [][]string{
+		{"version"},
 		{"--version"},
 		{"-v"},
+		{"status", "--version"},
 		{"status", "-v"},
 		{"--version", "status"},
+		{"-v", "status"},
 		{"daemon", "--version"},
+		{"daemon", "-v"},
 		{"daemon", "--", "--version"},
 	} {
-		stdout, stderr, code := runCLI(t, nil, args...)
-		if code != 0 || !strings.Contains(stdout, "goplayerctl") || stderr != "" {
-			t.Fatalf("%v failed: code=%d stdout=%q stderr=%q", args, code, stdout, stderr)
-		}
-	}
-	// Upstream go-subcommand #479: built-in `version` subcommand and plus-minus `--version` print "Version: ...".
-	for _, args := range [][]string{{"version"}, {"status", "--version"}} {
-		stdout, stderr, code := runCLI(t, nil, args...)
-		if code != 0 || !strings.Contains(stdout, "Version:") || stderr != "" {
+		stdout, stderr, code := runCLI(t, noBusEnv, args...)
+		if code != 0 || !strings.Contains(stdout, "Version:") || !strings.Contains(stdout, "Commit:") || !strings.Contains(stdout, "Date:") || stderr != "" {
 			t.Fatalf("%v failed: code=%d stdout=%q stderr=%q", args, code, stdout, stderr)
 		}
 	}
 }
 
+func TestPlayerctlReleaseVersionMetadataIntegration(t *testing.T) {
+	binName := "goplayerctl-release"
+	if runtime.GOOS == "windows" {
+		binName += ".exe"
+	}
+	releaseBin := filepath.Join(t.TempDir(), binName)
+	ldflags := "-X main.version=1.2.3-rc1 -X main.commit=abc1234 -X main.date=2026-12-08"
+	buildCmd := exec.Command("go", "build", "-ldflags", ldflags, "-o", releaseBin, "./cmd/goplayerctl")
+	if out, err := buildCmd.CombinedOutput(); err != nil {
+		t.Fatalf("failed to build release binary: %v\n%s", err, out)
+	}
+
+	want := "Version: 1.2.3-rc1\nCommit: abc1234\nDate: 2026-12-08\n"
+	noBusEnv := append(os.Environ(), "DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/dbus")
+	for _, args := range [][]string{
+		{"version"},
+		{"--version"},
+		{"-v"},
+		{"status", "--version"},
+		{"status", "-v"},
+		{"daemon", "--version"},
+		{"daemon", "-v"},
+		{"daemon", "--", "--version"},
+	} {
+		cmd := exec.Command(releaseBin, args...)
+		cmd.Env = noBusEnv
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("%v failed: err=%v stdout=%q stderr=%q", args, err, stdout.String(), stderr.String())
+		}
+		if stdout.String() != want || stderr.Len() != 0 {
+			t.Fatalf("%v output mismatch: got stdout=%q want=%q stderr=%q", args, stdout.String(), want, stderr.String())
+		}
+	}
+}
+
 func TestCLIHelp(t *testing.T) {
-	// Upstream go-subcommand #479: -h/--help and `help` exit 0 and write usage to stderr.
-	for _, args := range [][]string{{"-h"}, {"--help"}, {"help"}} {
+	// Generated help/usage defaults (#479): -h/--help, help, and bare invocation exit 0 and write usage to stderr.
+	for _, args := range [][]string{nil, {"-h"}, {"--help"}, {"help"}} {
 		stdout, stderr, code := runCLI(t, nil, args...)
 		if code != 0 {
 			t.Fatalf("expected exit 0 on %v, got %d (stdout=%q stderr=%q)", args, code, stdout, stderr)
@@ -94,7 +130,7 @@ func TestCLIHelp(t *testing.T) {
 
 func TestPlayerctlMissingCommandIntegration(t *testing.T) {
 	stdout, stderr, code := runCLI(t, nil)
-	if code != 2 || stdout != "" || !strings.Contains(stderr, "Usage: goplayerctl") {
+	if code != 0 || stdout != "" || !strings.Contains(stderr, "Usage: goplayerctl") || !strings.Contains(stderr, "--tui-scheme") {
 		t.Fatalf("unexpected bare invocation: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }

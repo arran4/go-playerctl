@@ -1,5 +1,5 @@
 format-version: 1
-cli-parser: gnu
+cli-parser: plus-minus
 recursive: false
 force: true
 emit-go-generate: false
