@@ -1,6 +1,6 @@
 //go:build !windows && !darwin
 
-package main
+package cli
 
 import (
 	"bufio"
@@ -16,7 +16,8 @@ import (
 	"golang.design/x/clipboard"
 )
 
-const internalClipboardOwnerArg = "--internal-clipboard-owner"
+// InternalClipboardOwnerArg selects the detached clipboard-owner mode.
+const InternalClipboardOwnerArg = "--internal-clipboard-owner"
 
 type clipboardOwnerProcess interface {
 	Payload() io.WriteCloser
@@ -55,7 +56,7 @@ func startExecClipboardOwner() (clipboardOwnerProcess, error) {
 		return nil, fmt.Errorf("create status pipe: %w", err)
 	}
 
-	cmd := exec.Command(executable, internalClipboardOwnerArg)
+	cmd := exec.Command(executable, InternalClipboardOwnerArg)
 	cmd.Stdin = payloadReader
 	cmd.ExtraFiles = []*os.File{statusWriter}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -73,7 +74,7 @@ func startExecClipboardOwner() (clipboardOwnerProcess, error) {
 
 type unixClipboardCopier struct{}
 
-func newPlatformClipboardCopier() clipboardCopier { return unixClipboardCopier{} }
+func newPlatformClipboardCopier() ClipboardCopier { return unixClipboardCopier{} }
 
 func (unixClipboardCopier) Copy(text string) error {
 	process, err := startClipboardOwner()
@@ -124,16 +125,13 @@ var (
 	}
 )
 
-func handleInternalClipboardOwner(args []string) (bool, int) {
-	if len(args) == 1 && args[0] == internalClipboardOwnerArg {
-		return true, runClipboardOwner(os.Stdin, os.NewFile(3, "clipboard-status"))
-	}
-	return false, 0
+func runClipboardOwnerFromRuntime(rt *Runtime) int {
+	return runClipboardOwner(rt.in(), os.NewFile(3, "clipboard-status"), rt.errOut())
 }
 
-func runClipboardOwner(payloadReader io.Reader, status io.WriteCloser) int {
+func runClipboardOwner(payloadReader io.Reader, status io.WriteCloser, stderr io.Writer) int {
 	if status == nil {
-		fmt.Fprintln(os.Stderr, "internal error: clipboard status pipe not provided")
+		fmt.Fprintln(stderr, "internal error: clipboard status pipe not provided")
 		return 1
 	}
 	signal := func(message string) {
