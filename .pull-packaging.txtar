@@ -1,0 +1,14 @@
+-- config.json --
+{
+  "license": "LGPL-3.0-only",
+  "targets": {
+    "cask": {},
+    "arch": {},
+    "nix": {},
+    "ebuild-binary": {
+      "category": "media-sound"
+    }
+  }
+}
+-- adoption-blockers.txt --
+GoReleaser discovers goplayerctl, doc/goplayerctl.1 and data completions; add shared rename/man/USE policy and LGPL mapping; ensure the media-sound/go-playerctl blocker survives. Windows tar.gz needs zip if Windows runtime is supported; verify actual D-Bus portability. Draft integration and direct tap handover.
