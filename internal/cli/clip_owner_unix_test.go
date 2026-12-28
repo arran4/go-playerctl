@@ -1,6 +1,6 @@
 //go:build !windows && !darwin
 
-package main
+package cli
 
 import (
 	"bytes"
@@ -96,7 +96,7 @@ func TestClipboardOwnerSignalsReadyAndPreservesUnicode(t *testing.T) {
 	}
 	t.Cleanup(func() { clipboardInit, clipboardWrite = originalInit, originalWrite })
 	status := &bufferWriteCloser{}
-	if code := runClipboardOwner(strings.NewReader("世界 🎵"), status); code != 0 {
+	if code := runClipboardOwner(strings.NewReader("世界 🎵"), status, io.Discard); code != 0 {
 		t.Fatalf("code=%d status=%q", code, status.String())
 	}
 	if string(got) != "世界 🎵" || status.String() != "READY\n" {
@@ -115,7 +115,7 @@ func TestClipboardOwnerSignalsInitAndWriteErrors(t *testing.T) {
 		}
 		clipboardWrite = func([]byte) (<-chan struct{}, error) { return nil, errors.New("write failed") }
 		status := &bufferWriteCloser{}
-		if code := runClipboardOwner(strings.NewReader("x"), status); code == 0 || !strings.HasPrefix(status.String(), "ERROR:") {
+		if code := runClipboardOwner(strings.NewReader("x"), status, io.Discard); code == 0 || !strings.HasPrefix(status.String(), "ERROR:") {
 			t.Fatalf("code=%d status=%q", code, status.String())
 		}
 		clipboardInit, clipboardWrite = originalInit, originalWrite
