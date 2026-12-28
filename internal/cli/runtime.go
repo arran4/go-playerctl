@@ -137,6 +137,39 @@ var (
 	LookupStatus     = playerStatus
 )
 
+// HandleEarlyRootFlags short-circuits root-level immediate actions before subcommand execution and player discovery.
+func HandleEarlyRootFlags(
+	rt *Runtime,
+	internalClipboardOwner bool,
+	v bool,
+	templateHelp bool,
+	listAll bool,
+) error {
+	if internalClipboardOwner {
+		return &cmd.ErrExitCode{Code: runClipboardOwnerFromRuntime(rt)}
+	}
+	if v {
+		printVersion(rt.out())
+		return &cmd.ErrExitCode{Code: 0}
+	}
+	if templateHelp {
+		printTemplateHelp(rt.out())
+		return &cmd.ErrExitCode{Code: 0}
+	}
+	if listAll {
+		manager, err := NewPlayerManager(playerctl.SourceNone)
+		if err != nil {
+			fmt.Fprintf(rt.errOut(), "failed to list players: %v\n", err)
+			return &cmd.ErrExitCode{Code: 1}
+		}
+		for _, name := range manager.PlayerNames() {
+			fmt.Fprintln(rt.out(), name.Instance)
+		}
+		return &cmd.ErrExitCode{Code: 0}
+	}
+	return nil
+}
+
 // ProvideOptions validates and packages root flags into Options.
 func ProvideOptions(
 	rt *Runtime,
@@ -150,12 +183,7 @@ func ProvideOptions(
 	tuiScheme string,
 	jsonFlag bool,
 	copyFlag bool,
-	v bool,
 ) (*Options, error) {
-	if v {
-		printVersion(rt.out())
-		return nil, &cmd.ErrExitCode{Code: 0}
-	}
 	if follow && copyFlag {
 		fmt.Fprintln(rt.errOut(), "error: --follow and --copy cannot be used together")
 		return nil, &cmd.ErrExitCode{Code: 2}

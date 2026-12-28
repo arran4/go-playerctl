@@ -6,11 +6,10 @@ import (
 	"time"
 
 	"github.com/arran4/go-playerctl/cmd"
-	"github.com/arran4/go-playerctl/pkg/playerctl"
 )
 
 // Root is a subcommand `goplayerctl` -- Control MPRIS media players from the command line.
-// Requires: ProvideOptions, ProvideSelectedPlayers, ProvideRankedPlayers
+// Requires: HandleEarlyRootFlags, ProvideOptions, ProvideSelectedPlayers, ProvideRankedPlayers
 //
 // Flags:
 //
@@ -46,32 +45,6 @@ func Root(
 	internalClipboardOwner bool,
 	Runtime *Runtime,
 ) error {
-	if internalClipboardOwner {
-		code := runClipboardOwnerFromRuntime(Runtime)
-		if code == 0 {
-			return nil
-		}
-		return &cmd.ErrExitCode{Code: code}
-	}
-	if v {
-		printVersion(Runtime.out())
-		return nil
-	}
-	if templateHelp {
-		printTemplateHelp(Runtime.out())
-		return nil
-	}
-	if listAll {
-		manager, err := NewPlayerManager(playerctl.SourceNone)
-		if err != nil {
-			fmt.Fprintf(Runtime.errOut(), "failed to list players: %v\n", err)
-			return &cmd.ErrExitCode{Code: 1}
-		}
-		for _, name := range manager.PlayerNames() {
-			fmt.Fprintln(Runtime.out(), name.Instance)
-		}
-		return nil
-	}
 	return cmd.ErrPrintHelp
 }
 

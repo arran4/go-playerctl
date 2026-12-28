@@ -592,6 +592,9 @@ func (c *Shuffle) Execute(args []string) (err error) {
 		c.Usage()
 		return nil
 	}
+	if len(remainingArgs) > 1 {
+		return c.usageError(cmd.UsageInvalidArguments, "", nil, "expected at most 1 positional arguments, got %d", len(remainingArgs))
+	}
 	// Handle positional argument status
 	{
 		argIndex := 0
@@ -605,6 +608,9 @@ func (c *Shuffle) Execute(args []string) (err error) {
 		return err
 	}
 
+	if err := cli.HandleEarlyRootFlags(c.Runtime, c.internalClipboardOwner, c.v, c.templateHelp, c.listAll); err != nil {
+		return err
+	}
 	{
 		v, err := c.ProvideOptions()
 		if err != nil {

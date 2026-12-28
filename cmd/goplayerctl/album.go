@@ -591,10 +591,16 @@ func (c *Album) Execute(args []string) (err error) {
 		c.Usage()
 		return nil
 	}
+	if len(remainingArgs) > 0 {
+		return c.usageError(cmd.UsageInvalidArguments, "", nil, "expected at most 0 positional arguments, got %d", len(remainingArgs))
+	}
 	if err := c.commitAll(); err != nil {
 		return err
 	}
 
+	if err := cli.HandleEarlyRootFlags(c.Runtime, c.internalClipboardOwner, c.v, c.templateHelp, c.listAll); err != nil {
+		return err
+	}
 	{
 		v, err := c.ProvideOptions()
 		if err != nil {

@@ -393,6 +393,54 @@ func TestBaselineCommandsWithMockDBus(t *testing.T) {
 			t.Fatalf("all-players multi-title: code=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
 		}
 	})
+
+	t.Run("EarlyRootFlagsShortCircuitChildren", func(t *testing.T) {
+		origManager := cli.NewPlayerManager
+		// Limit discovery to session bus so tests run cleanly without a system bus socket.
+		cli.NewPlayerManager = func(playerctl.Source) (*playerctl.PlayerManager, error) {
+			return playerctl.NewPlayerManager(playerctl.SourceDBusSession)
+		}
+		t.Cleanup(func() {
+			cli.NewPlayerManager = origManager
+		})
+
+		cases := []struct {
+			name       string
+			args       []string
+			wantStdout string
+		}{
+			{"list-all before status", []string{"--list-all", "status"}, "mock\n"},
+			{"list-all after status", []string{"status", "--list-all"}, "mock\n"},
+			{"template-help before status", []string{"--template-help", "status"}, "Available Variables:"},
+			{"template-help after status", []string{"status", "--template-help"}, "Available Variables:"},
+			{"list-all before mutating pause", []string{"--player", "mock", "--list-all", "pause"}, "mock\n"},
+			{"list-all after mutating pause", []string{"--player", "mock", "pause", "--list-all"}, "mock\n"},
+			{"template-help before mutating pause", []string{"--player", "mock", "--template-help", "pause"}, "Available Variables:"},
+			{"template-help after mutating pause", []string{"--player", "mock", "pause", "--template-help"}, "Available Variables:"},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				var stdout, stderr bytes.Buffer
+				if code := run([]string{"--player", "mock", "play"}, &stdout, &stderr); code != 0 {
+					t.Fatalf("precondition play failed: code=%d stderr=%q", code, stderr.String())
+				}
+				stdout.Reset()
+				stderr.Reset()
+
+				code := run(tc.args, &stdout, &stderr)
+				if code != 0 || stderr.Len() != 0 || !strings.Contains(stdout.String(), tc.wantStdout) {
+					t.Fatalf("%v: code=%d stdout=%q stderr=%q (want stdout containing %q)", tc.args, code, stdout.String(), stderr.String(), tc.wantStdout)
+				}
+
+				stdout.Reset()
+				stderr.Reset()
+				if statusCode := run([]string{"--player", "mock", "status"}, &stdout, &stderr); statusCode != 0 || stdout.String() != "Playing\n" {
+					t.Fatalf("%v mutated player state: status code=%d stdout=%q stderr=%q", tc.args, statusCode, stdout.String(), stderr.String())
+				}
+			})
+		}
+	})
 }
 
 type seekableMockPlayer struct {
@@ -532,6 +580,13 @@ func TestBaselineParsingHelpErrorsAndNoExtraDBus(t *testing.T) {
 		{"--copy daemon", []string{"--copy", "daemon"}, 2, "", "--copy is not supported for daemon"},
 		{"daemon --follow", []string{"daemon", "--follow"}, 2, "", "--follow is only supported"},
 		{"--template-help", []string{"--template-help"}, 0, "Available Variables:", ""},
+		{"--template-help status", []string{"--template-help", "status"}, 0, "Available Variables:", ""},
+		{"status --template-help", []string{"status", "--template-help"}, 0, "Available Variables:", ""},
+		{"--template-help pause", []string{"--template-help", "pause"}, 0, "Available Variables:", ""},
+		{"pause --template-help", []string{"pause", "--template-help"}, 0, "Available Variables:", ""},
+		{"-v pause", []string{"-v", "pause"}, 0, "Version: ", ""},
+		{"pause -v", []string{"pause", "-v"}, 0, "Version: ", ""},
+		{"status extra positional", []string{"status", "extra"}, 1, "", "expected at most 0 positional arguments"},
 		{"unknown cmd", []string{"nope"}, 1, "", "unknown command: nope"},
 		{"unknown flag", []string{"--bogus"}, 1, "", "unknown flag"},
 		{"malformed interval", []string{"--follow-interval", "notaduration", "status"}, 1, "", "invalid value"},

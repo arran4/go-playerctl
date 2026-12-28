@@ -675,6 +675,9 @@ func (c *Daemon) Execute(args []string) (err error) {
 		return err
 	}
 
+	if err := cli.HandleEarlyRootFlags(c.Runtime, c.internalClipboardOwner, c.v, c.templateHelp, c.listAll); err != nil {
+		return err
+	}
 	{
 		v, err := c.ProvideOptions()
 		if err != nil {

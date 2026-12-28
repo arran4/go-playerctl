@@ -146,6 +146,11 @@ func TestPlayerctlBaselineErrorsAndSignedOperandsIntegration(t *testing.T) {
 		wantStderr string
 	}{
 		{"template-help", nil, []string{"--template-help"}, 0, "Available Variables:", ""},
+		{"template-help-before-status", noBusEnv, []string{"--template-help", "status"}, 0, "Available Variables:", ""},
+		{"template-help-after-status", noBusEnv, []string{"status", "--template-help"}, 0, "Available Variables:", ""},
+		{"list-all-before-status-no-bus", noBusEnv, []string{"--list-all", "status"}, 1, "", "failed to list players"},
+		{"list-all-after-status-no-bus", noBusEnv, []string{"status", "--list-all"}, 1, "", "failed to list players"},
+		{"status-extra-positional", noBusEnv, []string{"status", "extra"}, 1, "", "expected at most 0 positional arguments"},
 		// Upstream go-subcommand #479: ErrUsage exits 1.
 		{"unknown-cmd", nil, []string{"nope"}, 1, "", "unknown command: nope"},
 		{"unknown-flag", nil, []string{"--bogus"}, 1, "", "unknown flag"},
@@ -188,5 +193,56 @@ func TestPlayerctlDumpCommandIntegration(t *testing.T) {
 		t.Logf("Warning: --all-players dump-json returned code=%d, stderr=%s", code, stderr)
 	} else if code == 0 && !strings.HasPrefix(strings.TrimSpace(stdout), "[") && !strings.HasPrefix(strings.TrimSpace(stdout), "{") {
 		t.Fatalf("expected JSON output (starting with [ or {), got: %s", stdout)
+	}
+}
+
+func TestPlayerctlEarlyRootFlagsMockDBusIntegration(t *testing.T) {
+	if _, err := exec.LookPath("dbus-run-session"); err != nil {
+		t.Skip("dbus-run-session not available")
+	}
+	script := `set -e
+bin="$1"
+# Point system bus at the isolated session bus so --list-all works without /var/run/dbus/system_bus_socket.
+export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
+"$bin" mock >/dev/null 2>&1 &
+mock_pid=$!
+trap 'kill "$mock_pid" 2>/dev/null || true; wait "$mock_pid" 2>/dev/null || true' EXIT
+ready=0
+for i in $(seq 1 50); do
+  if "$bin" --player mock status >/dev/null 2>&1; then
+    ready=1
+    break
+  fi
+  sleep 0.1
+done
+test "$ready" -eq 1
+"$bin" --player mock play >/dev/null
+check_case() {
+  want="$1"
+  shift
+  out="$("$bin" "$@")"
+  case "$out" in
+    *"$want"*) ;;
+    *) echo "FAIL $* => $out (want $want)" >&2; exit 1 ;;
+  esac
+  st="$("$bin" --player mock status)"
+  if [ "$st" != "Playing" ]; then
+    echo "FAIL $* mutated status to $st" >&2
+    exit 1
+  fi
+}
+check_case "mock" --list-all status
+check_case "mock" status --list-all
+check_case "Available Variables:" --template-help status
+check_case "Available Variables:" status --template-help
+check_case "mock" --player mock --list-all pause
+check_case "mock" --player mock pause --list-all
+check_case "Available Variables:" --player mock --template-help pause
+check_case "Available Variables:" --player mock pause --template-help
+`
+	cmd := exec.Command("dbus-run-session", "--", "sh", "-c", script, "sh", builtBinary)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("isolated D-Bus early-flag integration failed: %v\n%s", err, out)
 	}
 }
