@@ -122,7 +122,7 @@ func (c *RootCmd) ProvideOptions() (*cliproof.Options, error) {
 			c.provideOptions = zero
 			c.provideOptionsErr = nil
 		})
-		c.provideOptions, c.provideOptionsErr = cliproof.ProvideOptions(c.Runtime, c.player, c.ignorePlayer, c.allPlayers, c.format, c.follow, c.followInterval, c.copyOutput, c.v)
+		c.provideOptions, c.provideOptionsErr = cliproof.ProvideOptions(c.Runtime, c.player, c.ignorePlayer, c.allPlayers, c.format, c.follow, c.followInterval, c.copyOutput)
 		if c.provideOptionsErr == nil {
 			if closer, ok := interface{}(c.provideOptions).(io.Closer); ok {
 				c.registerCleanup(closer.Close)
@@ -861,7 +861,13 @@ func (c *RootCmd) Execute(args []string) (err error) {
 		c.Usage()
 		return nil
 	}
+	if len(remainingArgs) > 0 {
+		return c.usageError(cmd.UsageInvalidArguments, "", nil, "expected at most 0 positional arguments, got %d", len(remainingArgs))
+	}
 	if err := c.commitAll(); err != nil {
+		return err
+	}
+	if err := cliproof.HandleEarlyRootFlags(c.Runtime, c.internalClipboardOwner, c.v, c.templateHelp, c.listAll); err != nil {
 		return err
 	}
 	if c.CommandAction != nil {

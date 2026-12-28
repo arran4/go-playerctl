@@ -66,12 +66,32 @@ type SelectedPlayers struct {
 	Instances []string
 }
 
-// ProvideOptions builds Options from root flags and validates root-only constraints.
-func ProvideOptions(rt *Runtime, player []string, ignorePlayer []string, allPlayers bool, format string, follow bool, followInterval time.Duration, copyOutput bool, v bool) (*Options, error) {
+// HandleEarlyRootFlags short-circuits root-level immediate actions before subcommand execution and player discovery.
+func HandleEarlyRootFlags(rt *Runtime, internalClipboardOwner bool, v bool, templateHelp bool, listAll bool) error {
+	if internalClipboardOwner {
+		fmt.Fprintln(rt.out(), "clipboard-owner:started")
+		return &cmd.ErrExitCode{Code: 0}
+	}
 	if v {
 		fmt.Fprintln(rt.out(), "Version: dev\nCommit: none\nDate: unknown")
-		return nil, &cmd.ErrExitCode{Code: 0}
+		return &cmd.ErrExitCode{Code: 0}
 	}
+	if templateHelp {
+		fmt.Fprintln(rt.out(), "Format strings use standard Go `text/template` syntax.")
+		return &cmd.ErrExitCode{Code: 0}
+	}
+	if listAll {
+		if rt != nil {
+			rt.DiscoveryCalls++
+		}
+		fmt.Fprintln(rt.out(), "mock")
+		return &cmd.ErrExitCode{Code: 0}
+	}
+	return nil
+}
+
+// ProvideOptions builds Options from root flags and validates root-only constraints.
+func ProvideOptions(rt *Runtime, player []string, ignorePlayer []string, allPlayers bool, format string, follow bool, followInterval time.Duration, copyOutput bool) (*Options, error) {
 	if follow && copyOutput {
 		fmt.Fprintln(rt.errOut(), "error: --follow and --copy cannot be used together")
 		return nil, &cmd.ErrExitCode{Code: 2}
@@ -128,8 +148,8 @@ func ProvideSelectedPlayers(rt *Runtime, opts *Options) (*SelectedPlayers, error
 	return nil, &cmd.ErrExitCode{Code: 2}
 }
 
-// Root is a subcommand `goplayerctl-proof` -- Proof CLI for go-subcommand v0.0.35.
-// Requires: ProvideOptions, ProvideSelectedPlayers
+// Root is a subcommand `goplayerctl-proof` -- Proof CLI for go-subcommand v0.0.38.
+// Requires: HandleEarlyRootFlags, ProvideOptions, ProvideSelectedPlayers
 //
 // Flags:
 //
@@ -159,25 +179,6 @@ func Root(
 	internalClipboardOwner bool,
 	Runtime *Runtime,
 ) error {
-	if internalClipboardOwner {
-		fmt.Fprintln(Runtime.out(), "clipboard-owner:started")
-		return nil
-	}
-	if v {
-		fmt.Fprintln(Runtime.out(), "Version: dev\nCommit: none\nDate: unknown")
-		return nil
-	}
-	if templateHelp {
-		fmt.Fprintln(Runtime.out(), "Format strings use standard Go `text/template` syntax.")
-		return nil
-	}
-	if listAll {
-		if Runtime != nil {
-			Runtime.DiscoveryCalls++
-		}
-		fmt.Fprintln(Runtime.out(), "mock")
-		return nil
-	}
 	return cmd.ErrPrintHelp
 }
 

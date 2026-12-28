@@ -118,6 +118,10 @@ func TestProofLazyRequiresSkipsUnnecessaryDiscovery(t *testing.T) {
 		{"status-version", []string{"status", "--version"}, 0, "Version: dev", ""},
 		{"status-v", []string{"status", "-v"}, 0, "Version: dev", ""},
 		{"--template-help", []string{"--template-help"}, 0, "Format strings", ""},
+		{"--template-help-status", []string{"--template-help", "status"}, 0, "Format strings", ""},
+		{"status---template-help", []string{"status", "--template-help"}, 0, "Format strings", ""},
+		{"--template-help-play", []string{"--template-help", "play"}, 0, "Format strings", ""},
+		{"play---template-help", []string{"play", "--template-help"}, 0, "Format strings", ""},
 		{"--internal-clipboard-owner", []string{"--internal-clipboard-owner"}, 0, "clipboard-owner:started", ""},
 		{"daemon-once", []string{"daemon", "--once"}, 0, "daemon once=true interval=2s", ""},
 		{"daemon-version", []string{"daemon", "--version"}, 0, "Version: dev", ""},
@@ -143,6 +147,38 @@ func TestProofLazyRequiresSkipsUnnecessaryDiscovery(t *testing.T) {
 			}
 			if rt.DiscoveryCalls != 0 {
 				t.Fatalf("unexpected discovery call count %d for %v", rt.DiscoveryCalls, tc.args)
+			}
+		})
+	}
+}
+
+func TestProofEarlyRootFlagsShortCircuitChildren(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		args          []string
+		wantStdout    string
+		wantDiscovery int
+	}{
+		{"--list-all status", []string{"--list-all", "status"}, "mock\n", 1},
+		{"status --list-all", []string{"status", "--list-all"}, "mock\n", 1},
+		{"--player vlc --list-all play", []string{"--player", "vlc", "--list-all", "play"}, "mock\n", 1},
+		{"--player vlc play --list-all", []string{"--player", "vlc", "play", "--list-all"}, "mock\n", 1},
+		{"--player vlc --template-help play", []string{"--player", "vlc", "--template-help", "play"}, "Format strings", 0},
+		{"--player vlc play --template-help", []string{"--player", "vlc", "play", "--template-help"}, "Format strings", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stdout, stderr, code, rt := runProof(tc.args)
+			if code != 0 || stderr != "" {
+				t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
+			}
+			if !strings.Contains(stdout, tc.wantStdout) {
+				t.Fatalf("stdout=%q missing %q", stdout, tc.wantStdout)
+			}
+			if len(rt.Played) != 0 {
+				t.Fatalf("expected child play not to execute, got Played=%#v", rt.Played)
+			}
+			if rt.DiscoveryCalls != tc.wantDiscovery {
+				t.Fatalf("DiscoveryCalls=%d want=%d", rt.DiscoveryCalls, tc.wantDiscovery)
 			}
 		})
 	}
