@@ -19,9 +19,9 @@ The Go port of \fBplayerctl\fR controls media players implementing the MPRIS D-B
 .IP \(bu 2
 \fBpause\fR
 .IP \(bu 2
-\fBplay-pause\fR
+\fBplay-pause\fR / \fBplaypause\fR
 .IP \(bu 2
-\fBplaypause\fR
+\fBstop\fR
 .IP \(bu 2
 \fBnext\fR
 .IP \(bu 2
@@ -29,11 +29,33 @@ The Go port of \fBplayerctl\fR controls media players implementing the MPRIS D-B
 .IP \(bu 2
 \fBstatus\fR
 .IP \(bu 2
-\fBmetadata\fR
+\fBmetadata [key]\fR
+.IP \(bu 2
+\fBformat [string]\fR
+.IP \(bu 2
+\fBalbum\fR
+.IP \(bu 2
+\fBartist\fR
+.IP \(bu 2
+\fBtitle\fR
+.IP \(bu 2
+\fBtrack\fR
+.IP \(bu 2
+\fBplaying\fR
+.IP \(bu 2
+\fBplaylist\fR
+.IP \(bu 2
+\fBtracklist\fR
+.IP \(bu 2
+\fBdump\fR
+.IP \(bu 2
+\fBdump-json\fR
 .IP \(bu 2
 \fBtui\fR
 .IP \(bu 2
 \fBdaemon\fR
+.IP \(bu 2
+\fBmock\fR
 .IP \(bu 2
 \fBurl\fR
 .IP \(bu 2
@@ -45,9 +67,13 @@ The Go port of \fBplayerctl\fR controls media players implementing the MPRIS D-B
 .IP \(bu 2
 \fBposition [offset]\fR
 .IP \(bu 2
+\fBrate [level]\fR
+.IP \(bu 2
 \fBopen <uri>\fR
 .IP \(bu 2
 \fBversion\fR
+.IP \(bu 2
+\fBhelp\fR
 
 
 .SH OPTIONS
@@ -70,9 +96,15 @@ The Go port of \fBplayerctl\fR controls media players implementing the MPRIS D-B
 .IP \(bu 2
 \fB--follow-interval\fR: polling interval (default: 1s).
 .IP \(bu 2
+\fB--indent\fR: indent string for JSON output.
+.IP \(bu 2
+\fB--json\fR: output in JSON format.
+.IP \(bu 2
 \fB--tui-scheme\fR: TUI control scheme (arrow, vim, winamp, emacs).
 .IP \(bu 2
 \fB-v, --version\fR: print version string.
+.IP \(bu 2
+\fB-h, --help\fR: show command usage.
 
 
 .SH EXAMPLES

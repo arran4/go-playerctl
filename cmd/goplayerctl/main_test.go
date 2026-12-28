@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/arran4/go-playerctl/internal/cli"
 	"github.com/arran4/go-playerctl/pkg/playerctl"
 )
 
@@ -13,7 +14,7 @@ func TestRunValidationAndVersion(t *testing.T) {
 	var out, errOut bytes.Buffer
 
 	code := run([]string{"--version"}, &out, &errOut)
-	if code != 0 || !strings.Contains(out.String(), "goplayerctl") {
+	if code != 0 || !strings.Contains(out.String(), "Version: ") {
 		t.Fatalf("version failed: code=%d out=%q err=%q", code, out.String(), errOut.String())
 	}
 	out.Reset()
@@ -24,13 +25,13 @@ func TestRunValidationAndVersion(t *testing.T) {
 		t.Fatalf("version command failed: code=%d out=%q err=%q", code, out.String(), errOut.String())
 	}
 
-	orig := newPlayer
-	origManager := newPlayerManger
-	defer func() { newPlayer = orig; newPlayerManger = origManager }()
-	newPlayer = func(instance string, source playerctl.Source) (*playerctl.Player, error) {
+	orig := cli.NewPlayer
+	origManager := cli.NewPlayerManager
+	defer func() { cli.NewPlayer = orig; cli.NewPlayerManager = origManager }()
+	cli.NewPlayer = func(instance string, source playerctl.Source) (*playerctl.Player, error) {
 		return &playerctl.Player{}, nil
 	}
-	newPlayerManger = func(source playerctl.Source) (*playerctl.PlayerManager, error) {
+	cli.NewPlayerManager = func(source playerctl.Source) (*playerctl.PlayerManager, error) {
 		return &playerctl.PlayerManager{}, nil
 	}
 
@@ -44,7 +45,8 @@ func TestRunValidationAndVersion(t *testing.T) {
 	out.Reset()
 	errOut.Reset()
 	code = run([]string{"--player", "vlc", "nope"}, &out, &errOut)
-	if code != 2 || !strings.Contains(errOut.String(), "unknown command") {
+	// go-subcommand v0.0.35 exits 1 on ErrUsage (see #479 / #83).
+	if code != 1 || !strings.Contains(errOut.String(), "unknown command") {
 		t.Fatalf("unknown command check failed: code=%d out=%q err=%q", code, out.String(), errOut.String())
 	}
 
@@ -57,10 +59,10 @@ func TestRunValidationAndVersion(t *testing.T) {
 }
 
 func TestRunConnectionFailure(t *testing.T) {
-	orig := newPlayer
-	defer func() { newPlayer = orig }()
+	orig := cli.NewPlayer
+	defer func() { cli.NewPlayer = orig }()
 
-	newPlayer = func(instance string, source playerctl.Source) (*playerctl.Player, error) {
+	cli.NewPlayer = func(instance string, source playerctl.Source) (*playerctl.Player, error) {
 		return nil, errors.New("connect failed")
 	}
 
@@ -72,9 +74,9 @@ func TestRunConnectionFailure(t *testing.T) {
 }
 
 func TestSelectInstances(t *testing.T) {
-	origManager := newPlayerManger
-	defer func() { newPlayerManger = origManager }()
-	newPlayerManger = func(source playerctl.Source) (*playerctl.PlayerManager, error) {
+	origManager := cli.NewPlayerManager
+	defer func() { cli.NewPlayerManager = origManager }()
+	cli.NewPlayerManager = func(source playerctl.Source) (*playerctl.PlayerManager, error) {
 		m := &playerctl.PlayerManager{}
 		return m, nil
 	}
@@ -86,9 +88,9 @@ func TestSelectInstances(t *testing.T) {
 }
 
 func TestRunListAll(t *testing.T) {
-	origManager := newPlayerManger
-	defer func() { newPlayerManger = origManager }()
-	newPlayerManger = func(source playerctl.Source) (*playerctl.PlayerManager, error) {
+	origManager := cli.NewPlayerManager
+	defer func() { cli.NewPlayerManager = origManager }()
+	cli.NewPlayerManager = func(source playerctl.Source) (*playerctl.PlayerManager, error) {
 		m := &playerctl.PlayerManager{}
 		return m, nil
 	}
@@ -115,10 +117,10 @@ func TestRunFollowValidation(t *testing.T) {
 }
 
 func TestRunFlagParsing(t *testing.T) {
-	orig := newPlayer
-	defer func() { newPlayer = orig }()
+	orig := cli.NewPlayer
+	defer func() { cli.NewPlayer = orig }()
 
-	newPlayer = func(instance string, source playerctl.Source) (*playerctl.Player, error) {
+	cli.NewPlayer = func(instance string, source playerctl.Source) (*playerctl.Player, error) {
 		return nil, errors.New("dummy connect failed")
 	}
 
